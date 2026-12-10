@@ -1,0 +1,59 @@
+package com.grupo06.cajaahorro.exception;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+/**
+ * Convierte las excepciones en respuestas JSON en español, sin trazas técnicas (RNF-USA-04).
+ */
+@RestControllerAdvice
+public class ManejadorGlobalErrores {
+
+    private static final Logger log = LoggerFactory.getLogger(ManejadorGlobalErrores.class);
+
+    @ExceptionHandler(RecursoNoEncontradoException.class)
+    public ResponseEntity<ErrorResponse> noEncontrado(RecursoNoEncontradoException ex) {
+        return responder(HttpStatus.NOT_FOUND, ex.getMessage(), null);
+    }
+
+    @ExceptionHandler(ReglaNegocioException.class)
+    public ResponseEntity<ErrorResponse> reglaNegocio(ReglaNegocioException ex) {
+        Map<String, String> campos = ex.getCampo() == null ? null : Map.of(ex.getCampo(), ex.getMessage());
+        return responder(HttpStatus.CONFLICT, ex.getMessage(), campos);
+    }
+
+    /** Errores de @Valid en los DTO (campos vacíos, formato incorrecto, etc.). */
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<ErrorResponse> validacion(MethodArgumentNotValidException ex) {
+        Map<String, String> campos = new LinkedHashMap<>();
+        ex.getBindingResult().getFieldErrors()
+                .forEach(e -> campos.putIfAbsent(e.getField(), e.getDefaultMessage()));
+        return responder(HttpStatus.BAD_REQUEST, "Hay datos inválidos en la solicitud", campos);
+    }
+
+    /** JSON mal escrito o con tipos incorrectos (ej.: texto en un campo numérico). */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ErrorResponse> jsonInvalido(HttpMessageNotReadableException ex) {
+        return responder(HttpStatus.BAD_REQUEST, "El cuerpo de la solicitud no tiene un formato válido", null);
+    }
+
+    /** Cualquier otro error: se registra en consola, pero al cliente no se le muestra la traza. */
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ErrorResponse> general(Exception ex) {
+        log.error("Error no controlado", ex);
+        return responder(HttpStatus.INTERNAL_SERVER_ERROR, "Ocurrió un error interno. Intente nuevamente.", null);
+    }
+
+    private ResponseEntity<ErrorResponse> responder(HttpStatus estado, String mensaje, Map<String, String> campos) {
+        return ResponseEntity.status(estado).body(ErrorResponse.of(estado.value(), mensaje, campos));
+    }
+}
