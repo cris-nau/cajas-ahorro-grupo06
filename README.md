@@ -1,1 +1,173 @@
-# cajas-ahorro-grupo06
+# Sistema de Gestión de Cajas de Ahorro — Grupo 06
+
+Backend del Sistema de Gestión de Cajas de Ahorro, desarrollado para la **Tarea T02.03 — Construcción de aplicación de software** de la asignatura Ingeniería de Software (Carrera de Computación, Universidad Politécnica Salesiana).
+
+El sistema automatiza la operación financiera, administrativa y contable de una caja de ahorro comunitaria: socios, cuentas, aportaciones, ahorros, créditos, contabilidad automática en el Libro Diario y reportes. Se construye a partir de:
+
+- **SRS** (Tarea T02.01): [`docs/T02_01_Grupo06_Naula_Christian.pdf`](docs/T02_01_Grupo06_Naula_Christian.pdf), con 22 requisitos funcionales (RF-001 a RF-022) y 38 requisitos no funcionales y restricciones de diseño.
+- **SDD** (Tarea T02.02): [`docs/T02_02_Grupo06_NaulaChristian.pdf`](docs/T02_02_Grupo06_NaulaChristian.pdf), con la arquitectura en capas, el diagrama de clases, el DER, la secuencia y los estados.
+
+## Integrantes
+
+| Integrante | Responsabilidad en T02.03 |
+|---|---|
+| Naula Illescas Christian Santiago | Estructura del proyecto y Módulo Socios |
+| Angamarca Avendaño Edwin Alejandro | Módulo Configuración y seguridad |
+| Sáenz Arias Josué Gabriel | Movimientos y contabilidad |
+| Mendez Pelaez Kevin Alexis | Créditos, reportes y documento final |
+
+## Tareas y seguimiento
+
+Las tareas se gestionan con **GitHub Issues** y el tablero **Projects** del repositorio. Cada integrante trabaja en su propia rama y entrega su parte mediante un Pull Request que cierra su Issue.
+
+| Issue | Tarea | Requisitos | Responsable |
+|---|---|---|---|
+| #1 | Estructura del proyecto, Docker y Swagger | AD-01, RNF-USA-04 | Christian |
+| #2 | Módulo Socios | RF-005, RF-006 | Christian |
+| #3 | Configuración y seguridad | RF-001 a RF-004, RF-007 | Edwin |
+| #4 | Movimientos y contabilidad | RF-008 a RF-012, RF-018 a RF-020 | Josué |
+| #5 | Créditos y reportes | RF-013 a RF-017, RF-021, RF-022 | Kevin |
+| #6 | PDF final y conclusiones | — | Kevin |
+
+## Módulos del sistema
+
+| Módulo | Alcance | Requisitos |
+|---|---|---|
+| 1. Configuración | Usuarios, perfiles (RBAC), plan de cuentas, parámetros y tipos de aportación | RF-001 a RF-004, RF-007 |
+| 2. Socios | Registro del socio y apertura de cuentas de ahorro y aportación | RF-005, RF-006 |
+| 3. Aportaciones y Ahorros | Depósitos, retiros y servicio web de saldo y de 0 a 3 últimos movimientos | RF-008 a RF-012 |
+| 4. Créditos | Solicitud, aprobación, tabla de amortización, desembolso y pago de cuotas | RF-013 a RF-017 |
+| 5. Ingresos y Egresos | Contabilización automática en el Libro Diario, reversos y cierre diario | RF-018, RF-019 |
+| 6. Reportes | Libro Diario, Historial de Ahorros, Resumen de Aportaciones y Cartera de Créditos | RF-020 a RF-022 |
+
+## Arquitectura
+
+Se aplica la **arquitectura en capas** definida en la SDD (decisión AD-01), con el esquema modelo / repositorio / servicio / controlador:
+
+```
+Cliente (Swagger / navegador)
+        │  HTTP / JSON
+        ▼
+controller   → recibe la petición, valida el DTO y responde
+        ▼
+service      → reglas de negocio de la SRS y límite transaccional (@Transactional)
+        ▼
+repository   → acceso a datos con Spring Data JPA
+        ▼
+model        → entidades JPA del modelo de dominio
+        ▼
+PostgreSQL   → base de datos relacional ACID
+```
+
+Decisiones de diseño aplicadas (SDD):
+
+- **AD-01:** arquitectura en capas con despliegue web cliente-servidor.
+- **AD-02:** cada movimiento y su asiento contable se guardan en la misma transacción ACID.
+- **AD-05:** parámetros (tasas, topes, mora) versionados por fecha de vigencia.
+- **AD-07:** montos con `BigDecimal` en Java y `DECIMAL(12,2)` en la base de datos; no se usa `float` ni `double`.
+- **AD-08:** base de datos en contenedor Docker.
+
+### Estructura del proyecto
+
+```
+cajas-ahorro-grupo06/
+├── db/                         # DDL del modelo de datos (se carga al crear la base)
+├── docs/                       # SRS (T02.01) y SDD (T02.02)
+├── src/main/java/com/grupo06/cajaahorro/
+│   ├── config/                 # Configuración general
+│   ├── controller/             # Endpoints REST
+│   ├── dto/                    # Objetos de entrada y salida
+│   ├── exception/              # Excepciones y manejador global de errores
+│   ├── model/                  # Entidades JPA
+│   ├── repository/             # Repositorios Spring Data JPA
+│   └── service/                # Lógica de negocio
+├── src/main/resources/
+│   └── application.properties
+├── docker-compose.yml
+└── pom.xml
+```
+
+## Tecnologías
+
+- Java 21
+- Spring Boot 4.0.10 (Spring Web MVC, Spring Data JPA, Validation)
+- PostgreSQL 16 (en Docker)
+- springdoc-openapi 3.0.x (Swagger UI)
+- Lombok
+- Maven
+
+## Cómo ejecutar
+
+### Requisitos previos
+
+- Java 21
+- Docker Desktop
+- Git
+
+### Pasos
+
+1. Clonar el repositorio:
+   ```bash
+   git clone https://github.com/cris-nau/cajas-ahorro-grupo06.git
+   cd cajas-ahorro-grupo06
+   ```
+
+2. Levantar PostgreSQL con Docker:
+   ```bash
+   docker compose up -d
+   ```
+   La base usa el **puerto 5433** de la computadora (no el 5432) para no chocar con un PostgreSQL instalado localmente. Los datos de conexión son: base `cajaahorro`, usuario `grupo06`, clave `grupo06`.
+
+3. Ejecutar la aplicación:
+   ```bash
+   ./mvnw spring-boot:run
+   ```
+   En Windows: `mvnw.cmd spring-boot:run`. También se puede ejecutar la clase `CajaahorroApplication` desde el IDE.
+
+4. Abrir la documentación de la API:
+   ```
+   http://localhost:8080/swagger-ui.html
+   ```
+
+**Si se modifica el DDL**, recrear la base para que se vuelva a cargar:
+```bash
+docker compose down -v
+docker compose up -d
+```
+
+## Documentación de la API
+
+Todos los servicios se documentan con **Swagger / OpenAPI** y se pueden probar desde `http://localhost:8080/swagger-ui.html` con el botón *Try it out*.
+
+## Manejo de errores
+
+Todos los errores responden con el mismo formato JSON y mensajes en español, sin trazas técnicas (RNF-USA-04):
+
+```json
+{
+  "fecha": "2026-12-10T18:30:00",
+  "estado": 409,
+  "error": "La cédula ya está registrada",
+  "campos": { "cedula": "La cédula ya está registrada" }
+}
+```
+
+| Código | Cuándo ocurre |
+|---|---|
+| 400 | Datos inválidos o JSON mal formado |
+| 404 | El recurso buscado no existe |
+| 409 | Se incumple una regla de negocio de la SRS |
+| 500 | Error interno no controlado |
+
+## Flujo de trabajo con Git
+
+1. Actualizar `main`: `git checkout main` y luego `git pull`.
+2. Crear una rama para la tarea: `git checkout -b feature/nombre-tarea`.
+3. Hacer commits que referencien la Issue, por ejemplo `git commit -m "Validación de cédula #2"`.
+4. Subir la rama: `git push origin feature/nombre-tarea`.
+5. Abrir un Pull Request hacia `main` con `Closes #N` en la descripción.
+6. Otro integrante revisa y aprueba; luego se hace el merge.
+
+## Uso de Inteligencia Artificial
+
+El uso de herramientas de IA en el código se declara en el Anexo del documento de entrega T02.03, según el numeral 7.6 de las indicaciones: herramienta, prompt, respuesta y revisión crítica.

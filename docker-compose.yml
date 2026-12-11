@@ -1,0 +1,9 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: cajaahorro
+      POSTGRES_USER: grupo06
+      POSTGRES_PASSWORD: grupo06
+    ports: ["5433:5432"]
+    volumes: ["./db:/docker-entrypoint-initdb.d"]
