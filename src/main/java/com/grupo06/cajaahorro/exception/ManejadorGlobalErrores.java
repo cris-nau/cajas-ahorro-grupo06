@@ -11,9 +11,10 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /**
@@ -24,10 +25,6 @@ public class ManejadorGlobalErrores {
 
     private static final Logger log = LoggerFactory.getLogger(ManejadorGlobalErrores.class);
 
-    @ExceptionHandler(AutenticacionException.class)
-    public ResponseEntity<ErrorResponse> autenticacion(AutenticacionException ex) {
-        return responder(ex.getEstado(), ex.getMessage(), null);
-    }
 
     @ExceptionHandler(RecursoNoEncontradoException.class)
     public ResponseEntity<ErrorResponse> noEncontrado(RecursoNoEncontradoException ex) {
@@ -45,7 +42,8 @@ public class ManejadorGlobalErrores {
     public ResponseEntity<ErrorResponse> validacion(MethodArgumentNotValidException ex) {
         Map<String, String> campos = new LinkedHashMap<>();
         ex.getBindingResult().getFieldErrors()
-                .forEach(e -> campos.putIfAbsent(e.getField(), e.getDefaultMessage()));
+                .forEach(e -> campos.putIfAbsent(e.getField(), e.isBindingFailure()
+                        ? "Revise el formato o los valores permitidos" : e.getDefaultMessage()));
         return responder(HttpStatus.BAD_REQUEST, "Hay datos inválidos en la solicitud", campos);
     }
 
