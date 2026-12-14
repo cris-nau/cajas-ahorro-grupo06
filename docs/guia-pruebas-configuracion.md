@@ -1,0 +1,189 @@
+# Guía de pruebas en Swagger · Configuración y seguridad
+
+**Issue #3 · RF-001 a RF-004, RF-007 · RNF-SEG-01, 02 y 04**
+
+Recorrido paso a paso para comprobar el módulo desde Swagger. Cada paso indica qué enviar y qué respuesta esperar. Se recomienda probar en este orden.
+
+## 0. Preparar el entorno
+
+```bash
+docker compose down -v     # opcional: base limpia, para que los id coincidan con esta guía
+docker compose up -d
+./mvnw spring-boot:run     # en Windows: mvnw.cmd spring-boot:run
+```
+
+En la consola deben aparecer estos mensajes:
+
+```
+Perfiles base creados
+Usuario 'admin' creado...
+Usuarios de prueba creados (solo desarrollo): cajero, comite, contador, gerente
+Plan de cuentas de ejemplo creado (20 cuentas)
+Parámetros de ejemplo creados, vigentes desde 2026-01-01
+Tipos de aportación de ejemplo creados
+```
+
+Abrir `http://localhost:8080/swagger-ui.html`.
+
+**Datos de prueba** (se cargan solo si las tablas están vacías y `app.datos-demo=true`):
+
+| Usuario | Clave | Perfil | id |
+|---|---|---|---|
+| admin | Admin2026 | ADMINISTRADOR | 1 |
+| cajero | Demo2026 | CAJERO | 2 |
+| comite | Demo2026 | COMITE_CREDITO | 3 |
+| contador | Demo2026 | CONTADOR | 4 |
+| gerente | Demo2026 | GERENCIA | 5 |
+
+> Los id de las cuentas contables que se usan abajo corresponden a una base limpia. Si no coinciden, consúltelos en `GET /api/plan-cuentas/arbol`.
+
+## 1. Sin sesión: 401
+
+| Paso | Petición | Resultado esperado |
+|---|---|---|
+| 1.1 | `GET /api/usuarios` sin pulsar Authorize | **401** `"Debe iniciar sesión: el token falta, no es válido o ya expiró"` |
+
+## 2. Iniciar sesión como administrador
+
+| Paso | Petición | Resultado esperado |
+|---|---|---|
+| 2.1 | `POST /api/auth/login` con `{"nombreUsuario":"admin","clave":"Admin2026"}` | **200** con `token`, `expiraEn` (10 min) y la lista de `permisos` |
+| 2.2 | Copiar el `token` (sin comillas), pulsar **Authorize**, pegarlo y pulsar *Authorize* | El candado queda cerrado |
+| 2.3 | `GET /api/auth/yo` | **200** con perfil `ADMINISTRADOR` y sus permisos |
+
+Swagger recuerda el token al recargar la página. Si pasan 10 minutos, todas las rutas responden 401 y hay que repetir 2.1 y 2.2.
+
+## 3. Usuarios (RF-001)
+
+| Paso | Petición | Resultado esperado |
+|---|---|---|
+| 3.1 | `GET /api/usuarios` | **200** con los 5 usuarios, **sin** clave ni hash |
+| 3.2 | `POST /api/usuarios` con el JSON de abajo | **201**, estado `ACTIVO` |
+| 3.3 | Repetir 3.2 igual | **409** `"El nombre de usuario ya está en uso"` |
+| 3.4 | Repetir 3.2 con `"claveTemporal":"abc"` | **400**: la clave debe tener 8 caracteres o más, con letras y números |
+| 3.5 | Repetir 3.2 con `"cedula":"0100000000"` | **400**: cédula inválida |
+| 3.6 | `PATCH /api/usuarios/1/estado` con `{"estado":"INACTIVO"}` | **409** `"No puede cambiar el estado de su propio usuario"` |
+
+```json
+{
+  "nombres": "María Pérez",
+  "cedula": "0100000058",
+  "nombreUsuario": "mperez",
+  "correo": "mperez@cajaahorro.local",
+  "idPerfil": 2,
+  "claveTemporal": "Temporal2026"
+}
+```
+
+## 4. Perfiles y permisos (RF-002)
+
+| Paso | Petición | Resultado esperado |
+|---|---|---|
+| 4.1 | `GET /api/perfiles` | **200** con los 5 perfiles y su matriz `{"SOCIOS":["CONSULTAR",...]}` |
+| 4.2 | `GET /api/perfiles/catalogo-permisos` | **200** con los 9 módulos y las 6 acciones |
+| 4.3 | `PATCH /api/perfiles/2/estado` con `{"estado":"INACTIVO"}` | **409**: el perfil tiene usuarios activos |
+
+## 5. Plan de cuentas (RF-003)
+
+| Paso | Petición | Resultado esperado |
+|---|---|---|
+| 5.1 | `GET /api/plan-cuentas/arbol` | **200** con los grupos 1 a 5 y sus subcuentas anidadas |
+| 5.2 | `POST /api/plan-cuentas` con `{"codigo":"110301","nombre":"Banco del Barrio","idCuentaPadre":4}` | **201**, `nivel` 4 y naturaleza `ACTIVO` heredada de 1103 |
+| 5.3 | `POST` con `{"codigo":"210101","nombre":"Mal ubicada","idCuentaPadre":4}` | **409**: el código debe empezar con el del padre (1103) |
+| 5.4 | `POST` con `{"codigo":"6","nombre":"Otra","naturaleza":"ACTIVO"}` | **409**: según el CUC-SEPS, el grupo 6 no corresponde a ACTIVO |
+| 5.5 | `DELETE /api/plan-cuentas/{id de 5.2}` | **204**: la cuenta no tenía uso |
+| 5.6 | `DELETE /api/plan-cuentas/3` (Caja) | **409**: es contrapartida de otras cuentas, puede inactivarla |
+| 5.7 | `PATCH /api/plan-cuentas/2/estado` con `{"estado":"INACTIVO"}` | **409**: primero hay que inactivar sus subcuentas activas |
+
+Para verificar el bloqueo **por asientos** se necesitan asientos en el Libro Diario. Eso es posible cuando el módulo de Josué esté integrado: tras un depósito, `PUT /api/plan-cuentas/3` cambiando el código a `1109` responde **409** `"La cuenta tiene asientos contables: no se puede recodificar..."`, y cambiar solo el nombre responde **200**.
+
+## 6. Parámetros versionados (RF-004, AD-05)
+
+| Paso | Petición | Resultado esperado |
+|---|---|---|
+| 6.1 | `GET /api/parametros` | **200** con los 7 parámetros, vigentes desde el 1 de enero |
+| 6.2 | `POST /api/parametros` con `{"codigo":"TASA_ACTIVA","valor":16}` | **201**, `fechaVigencia` = hoy |
+| 6.3 | Repetir 6.2 con `"valor":16.5` | **409**: ya se registró un valor que rige desde hoy, programe desde mañana |
+| 6.4 | `POST` con `{"codigo":"TASA_ACTIVA","valor":17,"fechaVigencia":"<mañana>"}` | **201** |
+| 6.5 | `GET /api/parametros/TASA_ACTIVA/vigente` | **200**: `valor` 16 y `proximoValor` 17 desde mañana |
+| 6.6 | `GET /api/parametros/TASA_ACTIVA/vigente?fecha=<mañana>` | **200**: `valor` 17 |
+| 6.7 | `GET /api/parametros/TASA_ACTIVA/vigente?fecha=2026-02-01` | **200**: `valor` 15. **La versión anterior se conserva** |
+| 6.8 | `GET /api/parametros/TASA_ACTIVA/historial` | **200**: las 3 versiones (17, 16 y 15) |
+| 6.9 | `POST` con `{"codigo":"TASA_MORA","valor":2,"fechaVigencia":"2026-01-02"}` | **409**: los cambios no son retroactivos |
+| 6.10 | `POST` con `{"codigo":"TASA_ACTIVA","valor":120,"fechaVigencia":"<pasado mañana>"}` | **409**: una tasa no puede superar el 100 % |
+| 6.11 | `GET /api/parametros/TASA_X/vigente` | **400** `"Parámetro inválido"` |
+
+## 7. Tipos de aportación (RF-007)
+
+| Paso | Petición | Resultado esperado |
+|---|---|---|
+| 7.1 | `GET /api/tipos-aportacion?soloActivos=true` | **200** con los 3 tipos de ejemplo |
+| 7.2 | `POST /api/tipos-aportacion` con el JSON de abajo | **201** |
+| 7.3 | Repetir 7.2 con `"nombre":"Otra","idCuentaContable":3` (Caja) | **409**: la cuenta debe ser de Patrimonio o de Ingresos |
+| 7.4 | Repetir 7.2 con `"nombre":"Otra","periodicidad":"UNICA"` | **409**: la categoría ORDINARIA requiere periodicidad MENSUAL, TRIMESTRAL, SEMESTRAL o ANUAL |
+| 7.5 | `PATCH /api/tipos-aportacion/{id de 7.2}/estado` con `{"estado":"INACTIVO"}` | **200** |
+| 7.6 | Repetir 7.1 | El tipo inactivo ya no aparece. Con `soloActivos=false` sí aparece |
+
+```json
+{
+  "nombre": "Aportación trimestral",
+  "categoria": "ORDINARIA",
+  "periodicidad": "TRIMESTRAL",
+  "montoMinimo": 25.00,
+  "esMontoFijo": true,
+  "permiteRetiro": false,
+  "idCuentaContable": 12
+}
+```
+
+## 8. El Cajero recibe 403 en Configuración (RF-002, RNF-SEG-02)
+
+| Paso | Petición | Resultado esperado |
+|---|---|---|
+| 8.1 | **Authorize → Logout**. Luego `POST /api/auth/login` con `{"nombreUsuario":"cajero","clave":"Demo2026"}` y poner ese token en **Authorize** | **200** |
+| 8.2 | `GET /api/usuarios` | **403** `"No tiene permiso para realizar esta acción con su perfil"` |
+| 8.3 | `POST /api/perfiles` con cualquier JSON | **403** |
+| 8.4 | `POST /api/parametros` con `{"codigo":"TASA_ACTIVA","valor":20}` | **403** |
+| 8.5 | `GET /api/plan-cuentas` | **403** |
+| 8.6 | `POST /api/tipos-aportacion` | **403** |
+| 8.7 | `GET /api/tipos-aportacion?soloActivos=true` | **200**: en ventanilla sí los consulta |
+| 8.8 | `GET /api/socios` | **200**: su módulo de trabajo |
+
+Opcional: con `contador` / `Demo2026`, `GET /api/plan-cuentas` responde **200** y `GET /api/usuarios` responde **403**.
+
+## 9. Bloqueo tras 5 intentos fallidos (RNF-SEG-01)
+
+| Paso | Petición | Resultado esperado |
+|---|---|---|
+| 9.1 | `POST /api/auth/login` con `{"nombreUsuario":"comite","clave":"Incorrecta1"}`, 4 veces | **401** `"Usuario o clave incorrectos"` |
+| 9.2 | El 5.º intento | **423** `"Usuario bloqueado por 5 intentos fallidos. Intente nuevamente después de las HH:mm"` |
+| 9.3 | Login con la clave **correcta** `Demo2026` | **423**: bloqueado aunque la clave sea correcta |
+| 9.4 | Como `admin`: `PATCH /api/usuarios/3/desbloqueo` | **200** con `intentosFallidos` 0 y `bloqueadoHasta` vacío |
+| 9.5 | Repetir el login de 9.3 | **200** |
+
+Sin el paso 9.4, el usuario vuelve a entrar solo cuando pasan 15 minutos.
+
+## 10. Cambio de clave y hash (RNF-SEG-04)
+
+| Paso | Petición | Resultado esperado |
+|---|---|---|
+| 10.1 | Como `admin`: `POST /api/auth/cambiar-clave` con `{"claveActual":"Admin2026","claveNueva":"NuevaClave2026"}` | **204** |
+| 10.2 | Login con la clave anterior | **401** |
+
+## 11. Revisar la base de datos
+
+```bash
+docker compose exec postgres psql -U grupo06 -d cajaahorro
+```
+
+```sql
+-- Las claves se guardan solo como hash BCrypt ($2a$10$...)
+SELECT nombre_usuario, clave_hash, intentos_fallidos, bloqueado_hasta FROM usuario;
+
+-- Bitácora: cada cambio con su usuario, fecha y valor anterior y nuevo
+SELECT fecha_hora, id_usuario, accion, entidad_afectada, valor_previo, valor_nuevo
+FROM bitacoraauditoria ORDER BY id_bitacora DESC LIMIT 15;
+
+-- Versiones del parámetro: ninguna fila anterior se modificó
+SELECT codigo, valor, fecha_vigencia, id_usuario FROM parametro WHERE codigo = 'TASA_ACTIVA' ORDER BY fecha_vigencia;
+```
