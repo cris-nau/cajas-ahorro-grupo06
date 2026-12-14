@@ -75,7 +75,9 @@ public class CuentaService {
     /** Bloquear o cerrar solo con saldo 0.00 y sin valores en garantía; una cuenta cerrada no se reabre. */
     @Transactional
     public CuentaResponse cambiarEstado(Integer id, CambioEstadoCuentaRequest req) {
-        Cuenta cuenta = obtener(id);
+        // Serializar el cierre con depósitos y retiros antes de comprobar el saldo.
+        Cuenta cuenta = cuentaRepository.findForUpdateByIdCuenta(id)
+                .orElseThrow(() -> new RecursoNoEncontradoException("No existe una cuenta con id " + id));
         EstadoCuenta nuevo = req.estado();
 
         if (cuenta.getEstado() == EstadoCuenta.CERRADA) {

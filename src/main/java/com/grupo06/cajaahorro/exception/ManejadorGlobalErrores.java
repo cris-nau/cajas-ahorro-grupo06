@@ -9,6 +9,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -19,6 +21,23 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 public class ManejadorGlobalErrores {
 
     private static final Logger log = LoggerFactory.getLogger(ManejadorGlobalErrores.class);
+
+    @ExceptionHandler(AccesoFinancieroException.class)
+    public ResponseEntity<ErrorResponse> acceso(AccesoFinancieroException ex) {
+        return responder(ex.getEstado(), ex.getMessage(), null);
+    }
+
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<ErrorResponse> faltaParametro(MissingServletRequestParameterException ex) {
+        return responder(HttpStatus.BAD_REQUEST, "Falta un parámetro obligatorio",
+                Map.of(ex.getParameterName(), "Indique el parámetro"));
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ErrorResponse> tipoParametro(MethodArgumentTypeMismatchException ex) {
+        return responder(HttpStatus.BAD_REQUEST, "Parámetro inválido",
+                Map.of(ex.getName(), "Revise el formato o los valores permitidos"));
+    }
 
     @ExceptionHandler(RecursoNoEncontradoException.class)
     public ResponseEntity<ErrorResponse> noEncontrado(RecursoNoEncontradoException ex) {
@@ -36,7 +55,8 @@ public class ManejadorGlobalErrores {
     public ResponseEntity<ErrorResponse> validacion(MethodArgumentNotValidException ex) {
         Map<String, String> campos = new LinkedHashMap<>();
         ex.getBindingResult().getFieldErrors()
-                .forEach(e -> campos.putIfAbsent(e.getField(), e.getDefaultMessage()));
+                .forEach(e -> campos.putIfAbsent(e.getField(), e.isBindingFailure()
+                        ? "Revise el formato o los valores permitidos" : e.getDefaultMessage()));
         return responder(HttpStatus.BAD_REQUEST, "Hay datos inválidos en la solicitud", campos);
     }
 
