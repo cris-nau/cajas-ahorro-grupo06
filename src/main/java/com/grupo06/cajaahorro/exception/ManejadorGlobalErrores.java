@@ -20,6 +20,11 @@ public class ManejadorGlobalErrores {
 
     private static final Logger log = LoggerFactory.getLogger(ManejadorGlobalErrores.class);
 
+    @ExceptionHandler(AutenticacionException.class)
+    public ResponseEntity<ErrorResponse> autenticacion(AutenticacionException ex) {
+        return responder(ex.getEstado(), ex.getMessage(), null);
+    }
+
     @ExceptionHandler(RecursoNoEncontradoException.class)
     public ResponseEntity<ErrorResponse> noEncontrado(RecursoNoEncontradoException ex) {
         return responder(HttpStatus.NOT_FOUND, ex.getMessage(), null);
