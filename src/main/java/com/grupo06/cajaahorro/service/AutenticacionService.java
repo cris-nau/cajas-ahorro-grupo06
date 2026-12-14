@@ -34,6 +34,8 @@ public class AutenticacionService {
     private final TokenService tokenService;
     private final BitacoraService bitacora;
     private final UsuarioActual usuarioActual;
+    /** Hash de una clave que nadie tiene, para verificar contra él cuando el usuario no existe. */
+    private final String hashDeRelleno;
 
     public AutenticacionService(UsuarioRepository usuarioRepository, PasswordEncoder passwordEncoder,
                                 TokenService tokenService, BitacoraService bitacora, UsuarioActual usuarioActual) {
@@ -42,6 +44,7 @@ public class AutenticacionService {
         this.tokenService = tokenService;
         this.bitacora = bitacora;
         this.usuarioActual = usuarioActual;
+        this.hashDeRelleno = passwordEncoder.encode("usuario-inexistente-" + System.nanoTime());
     }
 
     /**
@@ -50,8 +53,14 @@ public class AutenticacionService {
     @Transactional(noRollbackFor = AutenticacionException.class)
     public LoginResponse login(LoginRequest req) {
         LocalDateTime ahora = LocalDateTime.now();
-        Usuario usuario = usuarioRepository.findByNombreUsuario(req.nombreUsuario().trim().toLowerCase())
-                .orElseThrow(() -> new AutenticacionException(HttpStatus.UNAUTHORIZED, CREDENCIALES_INVALIDAS));
+        Usuario usuario = usuarioRepository.buscarParaLogin(req.nombreUsuario().trim().toLowerCase())
+                .orElse(null);
+        if (usuario == null) {
+            // Se verifica igual contra un hash de relleno para que la respuesta tarde lo mismo que con
+            // un usuario real: así no se puede averiguar qué usuarios existen midiendo el tiempo.
+            passwordEncoder.matches(req.clave(), hashDeRelleno);
+            throw new AutenticacionException(HttpStatus.UNAUTHORIZED, CREDENCIALES_INVALIDAS);
+        }
 
         if (usuario.estaBloqueadoTemporalmente(ahora)) {
             throw bloqueado(usuario.getBloqueadoHasta());
@@ -64,6 +73,31 @@ public class AutenticacionService {
             registrarFallo(usuario, ahora);
         }
 
+        validarHabilitado(usuario);
+        usuario.setIntentosFallidos((short) 0);
+        bitacora.registrarComo(usuario.getIdUsuario(), "SEGURIDAD", "INICIO_SESION", "Usuario",
+                usuario.getIdUsuario(), null, null);
+        return respuesta(usuario);
+    }
+
+    /**
+     * Entrega un token nuevo de 10 minutos a quien tiene una sesión vigente (RNF-SEG-06). El cliente lo
+     * llama mientras el usuario trabaja; si pasan 10 minutos sin actividad, el token vence y hay que
+     * iniciar sesión otra vez. Vuelve a leer el usuario, así que un usuario desactivado o bloqueado no
+     * puede renovar y los cambios de permisos se aplican en la renovación.
+     */
+    @Transactional(readOnly = true)
+    public LoginResponse renovar() {
+        Usuario usuario = usuarioRepository.findById(usuarioActual.id())
+                .orElseThrow(() -> new AutenticacionException(HttpStatus.UNAUTHORIZED, "La sesión ya no es válida"));
+        if (usuario.estaBloqueadoTemporalmente(LocalDateTime.now())) {
+            throw bloqueado(usuario.getBloqueadoHasta());
+        }
+        validarHabilitado(usuario);
+        return respuesta(usuario);
+    }
+
+    private void validarHabilitado(Usuario usuario) {
         if (usuario.getEstado() != EstadoUsuario.ACTIVO) {
             throw new AutenticacionException(HttpStatus.FORBIDDEN,
                     "El usuario está " + usuario.getEstado().name().toLowerCase() + ". Contacte al administrador");
@@ -72,11 +106,10 @@ public class AutenticacionService {
             throw new AutenticacionException(HttpStatus.FORBIDDEN,
                     "El perfil del usuario está inactivo. Contacte al administrador");
         }
+    }
 
-        usuario.setIntentosFallidos((short) 0);
+    private LoginResponse respuesta(Usuario usuario) {
         TokenService.TokenEmitido token = tokenService.emitir(usuario);
-        bitacora.registrarComo(usuario.getIdUsuario(), "SEGURIDAD", "INICIO_SESION", "Usuario",
-                usuario.getIdUsuario(), null, null);
         return new LoginResponse(token.valor(), "Bearer", token.expiraEn(), usuario.getIdUsuario(),
                 usuario.getNombreUsuario(), usuario.getPerfil().getNombre(), usuario.getPerfil().listaPermisos());
     }

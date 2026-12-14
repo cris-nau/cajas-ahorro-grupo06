@@ -37,6 +37,14 @@ public class AutenticacionController {
         return autenticacionService.login(req);
     }
 
+    @PostMapping("/renovar")
+    @Operation(summary = "Renovar el token",
+            description = "Devuelve un token nuevo de 10 minutos. Si pasan 10 minutos sin renovarlo, "
+                    + "la sesión expira por inactividad (RNF-SEG-06).")
+    public LoginResponse renovar() {
+        return autenticacionService.renovar();
+    }
+
     @GetMapping("/yo")
     @Operation(summary = "Ver el usuario de la sesión, su perfil y sus permisos")
     public SesionResponse yo() {

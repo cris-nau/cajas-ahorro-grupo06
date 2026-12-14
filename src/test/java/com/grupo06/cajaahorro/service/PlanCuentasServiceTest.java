@@ -199,6 +199,29 @@ class PlanCuentasServiceTest {
         assertThat(arbol.get(0).subcuentas().get(0).subcuentas().get(0).codigo()).isEqualTo("1101");
     }
 
+    // ---------- Hallazgo 5: contrapartidas de último nivel ----------
+
+    @Test
+    void laContrapartidaDebeSerDeUltimoNivel() {
+        when(repo.existsByPadreIdCuentaContable(2)).thenReturn(true);
+        assertThatThrownBy(() -> servicio.crear(new PlanCuentasRequest("1102", "Bancos", null, 2, 2)))
+                .isInstanceOf(ReglaNegocioException.class).hasMessageContaining("último nivel");
+    }
+
+    @Test
+    void noSeAgreganSubcuentasAUnaContrapartida() {
+        when(repo.existsByContrapartidaIdCuentaContable(3)).thenReturn(true);
+        assertThatThrownBy(() -> servicio.crear(new PlanCuentasRequest("110101", "Caja chica", null, 3, null)))
+                .isInstanceOf(ReglaNegocioException.class).hasMessageContaining("es contrapartida");
+    }
+
+    @Test
+    void noSeAgreganSubcuentasAUnaCuentaDeTipoDeAportacion() {
+        when(tipos.existsByCuentaContableIdCuentaContable(3)).thenReturn(true);
+        assertThatThrownBy(() -> servicio.crear(new PlanCuentasRequest("110101", "Caja chica", null, 3, null)))
+                .isInstanceOf(ReglaNegocioException.class).hasMessageContaining("tipo de aportación");
+    }
+
     private PlanCuentas cuenta(int id, String codigo, PlanCuentas padre, Naturaleza naturaleza) {
         PlanCuentas c = new PlanCuentas();
         c.setIdCuentaContable(id);

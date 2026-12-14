@@ -153,6 +153,22 @@ class SeguridadPorPerfilTest {
                 .andExpect(jsonPath("$.idUsuario").value(7));
     }
 
+    // ---------- Hallazgo 10: errores de ruta en español, no 500 ----------
+
+    @Test
+    void unaRutaInexistenteResponde404() throws Exception {
+        mvc.perform(como(PerfilesBase.ADMINISTRADOR, get("/api/usuarios/1/inexistente")))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("La ruta solicitada no existe"));
+    }
+
+    @Test
+    void unMetodoNoPermitidoResponde405() throws Exception {
+        mvc.perform(como(PerfilesBase.ADMINISTRADOR, org.springframework.test.web.servlet.request
+                        .MockMvcRequestBuilders.delete("/api/usuarios/1")))
+                .andExpect(status().isMethodNotAllowed());
+    }
+
     // ---------- Apoyo ----------
 
     private MockHttpServletRequestBuilder como(String perfil, MockHttpServletRequestBuilder peticion) {

@@ -7,6 +7,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -38,7 +40,7 @@ class AutenticacionServiceTest {
 
     private static final String CLAVE = "Cajero2026";
     // BCrypt con costo bajo para que la prueba sea rápida; el formato del hash es el mismo.
-    private final PasswordEncoder encoder = new BCryptPasswordEncoder(4);
+    private final PasswordEncoder encoder = spy(new BCryptPasswordEncoder(4));
 
     @Mock
     UsuarioRepository repo;
@@ -66,7 +68,9 @@ class AutenticacionServiceTest {
         usuario.setClaveHash(encoder.encode(CLAVE));
         usuario.setEstado(EstadoUsuario.ACTIVO);
         usuario.setIntentosFallidos((short) 0);
-        lenient().when(repo.findByNombreUsuario("cajero")).thenReturn(Optional.of(usuario));
+        lenient().when(usuarioActual.id()).thenReturn(3);
+        lenient().when(repo.findById(3)).thenReturn(Optional.of(usuario));
+        lenient().when(repo.buscarParaLogin("cajero")).thenReturn(Optional.of(usuario));
     }
 
     @Test
@@ -103,7 +107,7 @@ class AutenticacionServiceTest {
 
     @Test
     void usuarioInexistenteRecibeElMismoMensajeQueClaveIncorrecta() {
-        when(repo.findByNombreUsuario("nadie")).thenReturn(Optional.empty());
+        when(repo.buscarParaLogin("nadie")).thenReturn(Optional.empty());
         assertThatThrownBy(() -> servicio.login(new LoginRequest("nadie", "Incorrecta1")))
                 .hasMessage("Usuario o clave incorrectos");
         assertThatThrownBy(() -> servicio.login(new LoginRequest("cajero", "Incorrecta1")))
@@ -160,5 +164,43 @@ class AutenticacionServiceTest {
         usuario.getPerfil().setEstado(EstadoRegistro.INACTIVO);
         assertThatThrownBy(() -> servicio.login(new LoginRequest("cajero", CLAVE)))
                 .extracting("estado").isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    // ---------- Hallazgo 6: tiempo de respuesta ----------
+
+    @Test
+    void conUsuarioInexistenteTambienSeVerificaUnaClaveBCrypt() {
+        when(repo.buscarParaLogin("nadie")).thenReturn(Optional.empty());
+        org.mockito.Mockito.clearInvocations(encoder);
+
+        assertThatThrownBy(() -> servicio.login(new LoginRequest("nadie", "Incorrecta1")))
+                .extracting("estado").isEqualTo(HttpStatus.UNAUTHORIZED);
+        verify(encoder, times(1)).matches(eq("Incorrecta1"), anyString());
+    }
+
+    // ---------- Hallazgo 8: renovación por actividad (RNF-SEG-06) ----------
+
+    @Test
+    void renovarEntregaUnTokenNuevoConLosPermisosActuales() {
+        usuario.getPerfil().setPermisos("SOCIOS:CONSULTAR,SOCIOS:REGISTRAR");
+        when(tokenService.emitir(usuario)).thenReturn(new TokenService.TokenEmitido("nuevo", Instant.now()));
+
+        LoginResponse r = servicio.renovar();
+
+        assertThat(r.token()).isEqualTo("nuevo");
+        assertThat(r.permisos()).containsExactlyInAnyOrder("SOCIOS:CONSULTAR", "SOCIOS:REGISTRAR");
+    }
+
+    @Test
+    void unUsuarioDesactivadoNoPuedeRenovar() {
+        usuario.setEstado(EstadoUsuario.INACTIVO);
+        assertThatThrownBy(() -> servicio.renovar()).extracting("estado").isEqualTo(HttpStatus.FORBIDDEN);
+        verify(tokenService, never()).emitir(any());
+    }
+
+    @Test
+    void unUsuarioBloqueadoNoPuedeRenovar() {
+        usuario.setBloqueadoHasta(LocalDateTime.now().plusMinutes(5));
+        assertThatThrownBy(() -> servicio.renovar()).extracting("estado").isEqualTo(HttpStatus.LOCKED);
     }
 }

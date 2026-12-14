@@ -14,6 +14,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.grupo06.cajaahorro.dto.validacion.PoliticaClave;
 import com.grupo06.cajaahorro.model.EstadoRegistro;
 import com.grupo06.cajaahorro.model.EstadoUsuario;
 import com.grupo06.cajaahorro.model.Parametro;
@@ -53,7 +54,7 @@ public class DatosIniciales implements ApplicationRunner {
     public DatosIniciales(PerfilRepository perfilRepository, UsuarioRepository usuarioRepository,
                           PlanCuentasRepository planCuentasRepository, ParametroRepository parametroRepository,
                           TipoAportacionRepository tipoAportacionRepository, PasswordEncoder passwordEncoder,
-                          @Value("${app.admin.clave-inicial}") String claveAdmin,
+                          @Value("${app.admin.clave-inicial:}") String claveAdmin,
                           @Value("${app.datos-demo:false}") boolean datosDemo,
                           @Value("${app.datos-demo.clave:Demo2026}") String claveDemo) {
         this.perfilRepository = perfilRepository;
@@ -72,6 +73,10 @@ public class DatosIniciales implements ApplicationRunner {
     public void run(ApplicationArguments args) {
         cargarPerfiles();
         if (usuarioRepository.count() == 0) {
+            if (!claveAdmin.matches(PoliticaClave.PATRON)) {
+                throw new IllegalStateException("Defina ADMIN_CLAVE (8 caracteres o más, con letras y números) "
+                        + "para crear el usuario administrador inicial");
+            }
             crearUsuario(ADMIN, "Administrador del Sistema", "0100000009", PerfilesBase.ADMINISTRADOR, claveAdmin);
             log.info("Usuario 'admin' creado. Cambie su clave inicial con POST /api/auth/cambiar-clave");
             if (datosDemo) {

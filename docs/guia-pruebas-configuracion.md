@@ -51,7 +51,9 @@ Abrir `http://localhost:8080/swagger-ui.html`.
 | 2.2 | Copiar el `token` (sin comillas), pulsar **Authorize**, pegarlo y pulsar *Authorize* | El candado queda cerrado |
 | 2.3 | `GET /api/auth/yo` | **200** con perfil `ADMINISTRADOR` y sus permisos |
 
-Swagger recuerda el token al recargar la página. Si pasan 10 minutos, todas las rutas responden 401 y hay que repetir 2.1 y 2.2.
+| 2.4 | `POST /api/auth/renovar` | **200** con un token nuevo y `expiraEn` 10 minutos más tarde |
+
+Swagger recuerda el token al recargar la página. Si pasan 10 minutos sin renovar, todas las rutas responden 401 y hay que repetir 2.1 y 2.2.
 
 ## 3. Usuarios (RF-001)
 
@@ -82,6 +84,8 @@ Swagger recuerda el token al recargar la página. Si pasan 10 minutos, todas las
 | 4.1 | `GET /api/perfiles` | **200** con los 5 perfiles y su matriz `{"SOCIOS":["CONSULTAR",...]}` |
 | 4.2 | `GET /api/perfiles/catalogo-permisos` | **200** con los 9 módulos y las 6 acciones |
 | 4.3 | `PATCH /api/perfiles/2/estado` con `{"estado":"INACTIVO"}` | **409**: el perfil tiene usuarios activos |
+| 4.4 | `PUT /api/perfiles/1` con `{"nombre":"Administrador","permisos":{"USUARIOS":["CONSULTAR"]}}` | **409**: es el único perfil que puede administrar usuarios |
+| 4.5 | `GET /api/perfiles/1/inexistente` | **404** `"La ruta solicitada no existe"` |
 
 ## 5. Plan de cuentas (RF-003)
 
@@ -94,6 +98,8 @@ Swagger recuerda el token al recargar la página. Si pasan 10 minutos, todas las
 | 5.5 | `DELETE /api/plan-cuentas/{id de 5.2}` | **204**: la cuenta no tenía uso |
 | 5.6 | `DELETE /api/plan-cuentas/3` (Caja) | **409**: es contrapartida de otras cuentas, puede inactivarla |
 | 5.7 | `PATCH /api/plan-cuentas/2/estado` con `{"estado":"INACTIVO"}` | **409**: primero hay que inactivar sus subcuentas activas |
+| 5.8 | `POST` con `{"codigo":"110101","nombre":"Caja chica","idCuentaPadre":3}` | **409**: Caja es contrapartida de otras cuentas, no se le agregan subcuentas |
+| 5.9 | `PUT /api/plan-cuentas/12` con `{"codigo":"3103","nombre":"Aportes de socios","idCuentaPadre":11,"idContrapartida":2}` | **409**: la contrapartida debe ser de último nivel (11 tiene subcuentas) |
 
 Para verificar el bloqueo **por asientos** se necesitan asientos en el Libro Diario. Eso es posible cuando el módulo de Josué esté integrado: tras un depósito, `PUT /api/plan-cuentas/3` cambiando el código a `1109` responde **409** `"La cuenta tiene asientos contables: no se puede recodificar..."`, y cambiar solo el nombre responde **200**.
 

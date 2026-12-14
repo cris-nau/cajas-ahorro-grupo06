@@ -203,6 +203,15 @@ public class PlanCuentasService {
                 throw new ReglaNegocioException("La cuenta padre ya tiene asientos contables: "
                         + "no se le pueden agregar subcuentas", "idCuentaPadre");
             }
+            // Las cuentas que reciben asientos automáticos deben seguir siendo de último nivel.
+            if (repository.existsByContrapartidaIdCuentaContable(padre.getIdCuentaContable())) {
+                throw new ReglaNegocioException("La cuenta " + padre.getCodigo() + " es contrapartida de otras cuentas: "
+                        + "no se le pueden agregar subcuentas", "idCuentaPadre");
+            }
+            if (tipoAportacionRepository.existsByCuentaContableIdCuentaContable(padre.getIdCuentaContable())) {
+                throw new ReglaNegocioException("La cuenta " + padre.getCodigo() + " está asignada a un tipo de "
+                        + "aportación: no se le pueden agregar subcuentas", "idCuentaPadre");
+            }
             cuenta.setPadre(padre);
             cuenta.setNivel((short) (padre.getNivel() + 1));
             cuenta.setNaturaleza(padre.getNaturaleza());
@@ -220,6 +229,10 @@ public class PlanCuentasService {
         PlanCuentas contrapartida = obtener(idContrapartida);
         if (contrapartida.getEstado() != EstadoRegistro.ACTIVO) {
             throw new ReglaNegocioException("La cuenta de contrapartida está inactiva", "idContrapartida");
+        }
+        if (repository.existsByPadreIdCuentaContable(idContrapartida)) {
+            throw new ReglaNegocioException("La contrapartida debe ser una cuenta de último nivel: "
+                    + contrapartida.getCodigo() + " tiene subcuentas", "idContrapartida");
         }
         return contrapartida;
     }

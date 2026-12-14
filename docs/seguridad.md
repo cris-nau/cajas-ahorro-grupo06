@@ -8,9 +8,23 @@ Cubre RF-001 (usuarios), RF-002 (perfiles y permisos), RNF-SEG-01 (clave y bloqu
 
 1. Ejecutar `POST /api/auth/login` con `{"nombreUsuario":"admin","clave":"Admin2026"}`.
 2. Copiar el `token` de la respuesta, pulsar **Authorize** y pegarlo.
-3. El token dura 10 minutos. Al vencer, todas las rutas responden 401 y hay que iniciar sesión de nuevo.
+3. El token dura 10 minutos. Mientras el usuario trabaja, el cliente llama a `POST /api/auth/renovar` y recibe un token nuevo de otros 10 minutos. Si pasan 10 minutos sin renovar, la sesión expira por inactividad (RNF-SEG-06): todas las rutas responden 401 y hay que iniciar sesión de nuevo.
 
-Al arrancar con la base vacía se crean los 5 perfiles base y el usuario `admin`. En desarrollo (`app.datos-demo=true`) también se crean `cajero`, `comite`, `contador` y `gerente`, todos con la clave `Demo2026`. **Solo para desarrollo:** en producción hay que definir `ADMIN_CLAVE`, `JWT_SECRETO` y `DATOS_DEMO=false`.
+La renovación vuelve a leer al usuario. Si fue desactivado o bloqueado no puede renovar, y los cambios en sus permisos se aplican en ese momento.
+
+Al arrancar con la base vacía se crean los 5 perfiles base y el usuario `admin`. En desarrollo (`app.datos-demo=true`) también se crean `cajero`, `comite`, `contador` y `gerente`, todos con la clave `Demo2026`.
+
+## Producción
+
+Las credenciales de `application.properties` son públicas y solo sirven para desarrollo. Para desplegar:
+
+```bash
+export SPRING_PROFILES_ACTIVE=prod
+export JWT_SECRETO='<32 caracteres aleatorios o más>'
+export ADMIN_CLAVE='<clave inicial del admin>'   # solo se usa la primera vez
+```
+
+Con el perfil `prod`, la aplicación **no arranca** si falta `JWT_SECRETO`, si se usa el secreto o la clave de ejemplo, o si `DATOS_DEMO` está activo (ver `config/ValidadorEntorno.java`). En desarrollo solo muestra un aviso en la consola.
 
 ## Respuestas de seguridad
 
@@ -19,6 +33,10 @@ Al arrancar con la base vacía se crean los 5 perfiles base y el usuario `admin`
 | 401 | Falta el token, está alterado o venció; o el usuario o la clave son incorrectos |
 | 403 | El perfil no tiene el permiso, o el usuario o su perfil están inactivos |
 | 423 | Usuario bloqueado 15 minutos tras 5 claves incorrectas seguidas |
+
+Además, el manejador global responde 404 a una ruta inexistente, 405 a un método no permitido y 409 si dos peticiones simultáneas intentan guardar el mismo dato único.
+
+Para que nadie pueda averiguar qué usuarios existen, un usuario inexistente recibe el mismo mensaje que una clave incorrecta y la respuesta tarda lo mismo. Además, el login bloquea la fila del usuario mientras verifica, así que varios intentos simultáneos no pueden saltarse el límite de 5.
 
 ## Matriz de permisos
 
@@ -36,7 +54,9 @@ Los permisos tienen el formato `MODULO:ACCION`. Se guardan en `Perfil.permisos` 
 | CONTABILIDAD | C | — | — | C R A V X | C |
 | REPORTES | C X | C | C X | C X | C X |
 
-La fuente es `config/PerfilesBase.java`. Después de la carga inicial, el administrador edita la matriz con `PUT /api/perfiles/{id}`. Los cambios se aplican desde el siguiente inicio de sesión.
+La fuente es `config/PerfilesBase.java`. Después de la carga inicial, el administrador edita la matriz con `PUT /api/perfiles/{id}`. Los cambios se aplican en el siguiente inicio de sesión o renovación.
+
+No se puede quitar `USUARIOS:EDITAR` al último perfil activo con usuarios activos que lo tiene, porque nadie podría recuperar el acceso.
 
 ## Cómo protege un módulo sus rutas
 

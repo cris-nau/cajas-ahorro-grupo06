@@ -14,7 +14,7 @@ import jakarta.validation.constraints.*;
  */
 public record PerfilRequest(
         @NotBlank(message = "El nombre del perfil es obligatorio")
-        @Pattern(regexp = "^[A-Za-z_ ]{3,50}$", message = "El nombre debe tener de 3 a 50 letras")
+        @Pattern(regexp = "^[\\p{L}_ ]{3,50}$", message = "El nombre debe tener de 3 a 50 letras (se admiten tildes y ñ)")
         String nombre,
 
         @Size(max = 200, message = "La descripción no puede superar 200 caracteres")
