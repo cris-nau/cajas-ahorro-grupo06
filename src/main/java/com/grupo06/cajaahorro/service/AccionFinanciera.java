@@ -1,0 +1,8 @@
+package com.grupo06.cajaahorro.service;
+
+/** Acciones a mapear a los permisos por módulo de RF-002. */
+public enum AccionFinanciera {
+    DEPOSITAR_AHORRO, RETIRAR_AHORRO, DEPOSITAR_APORTACION, RETIRAR_APORTACION,
+    CONSULTAR_SALDO, EXPORTAR_COMPROBANTE,
+    REGISTRAR_ASIENTO, REVERSAR_ASIENTO, CERRAR_DIA, CONSULTAR_DIARIO, EXPORTAR_DIARIO
+}
