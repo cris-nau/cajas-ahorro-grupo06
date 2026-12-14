@@ -55,7 +55,8 @@ public class ManejadorGlobalErrores {
     public ResponseEntity<ErrorResponse> validacion(MethodArgumentNotValidException ex) {
         Map<String, String> campos = new LinkedHashMap<>();
         ex.getBindingResult().getFieldErrors()
-                .forEach(e -> campos.putIfAbsent(e.getField(), e.getDefaultMessage()));
+                .forEach(e -> campos.putIfAbsent(e.getField(), e.isBindingFailure()
+                        ? "Revise el formato o los valores permitidos" : e.getDefaultMessage()));
         return responder(HttpStatus.BAD_REQUEST, "Hay datos inválidos en la solicitud", campos);
     }
 
