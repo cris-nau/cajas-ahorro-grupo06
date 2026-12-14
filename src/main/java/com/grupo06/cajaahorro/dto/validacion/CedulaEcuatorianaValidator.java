@@ -1,0 +1,38 @@
+package com.grupo06.cajaahorro.dto.validacion;
+
+import jakarta.validation.ConstraintValidator;
+import jakarta.validation.ConstraintValidatorContext;
+
+/** Algoritmo módulo 10 del Registro Civil del Ecuador. */
+public class CedulaEcuatorianaValidator implements ConstraintValidator<CedulaEcuatoriana, String> {
+
+    private static final int[] COEFICIENTES = { 2, 1, 2, 1, 2, 1, 2, 1, 2 };
+
+    @Override
+    public boolean isValid(String cedula, ConstraintValidatorContext context) {
+        if (cedula == null) {
+            return true; // de los nulos se encarga @NotBlank
+        }
+        return esValida(cedula);
+    }
+
+    public static boolean esValida(String cedula) {
+        if (!cedula.matches("\\d{10}")) {
+            return false;
+        }
+        int provincia = Integer.parseInt(cedula.substring(0, 2));
+        if ((provincia < 1 || provincia > 24) && provincia != 30) {
+            return false;
+        }
+        if (cedula.charAt(2) - '0' >= 6) {
+            return false;
+        }
+        int suma = 0;
+        for (int i = 0; i < 9; i++) {
+            int producto = (cedula.charAt(i) - '0') * COEFICIENTES[i];
+            suma += producto > 9 ? producto - 9 : producto;
+        }
+        int verificador = (10 - suma % 10) % 10;
+        return verificador == cedula.charAt(9) - '0';
+    }
+}
