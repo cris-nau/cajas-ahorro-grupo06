@@ -33,17 +33,17 @@ public class ConsultaSaldoController {
             description = "Requiere credencial vigente y acceso a la cuenta del titular. "
                     + "Enviar los identificadores en el cuerpo por HTTPS. Máximo 10 peticiones por IP en 60 segundos.")
     @ApiResponse(responseCode = "200", description = "Saldo en USD y movimientos del más reciente al más antiguo",
-            content = @Content(schema = @Schema(implementation = ConsultaSaldoResponse.class)))
+            content = @Content(mediaType = "application/json", schema = @Schema(implementation = ConsultaSaldoResponse.class)))
     @ApiResponse(responseCode = "400", description = "Solicitud inválida",
-            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+            content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "401", description = "Falta una credencial válida",
-            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+            content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "403", description = "Acceso denegado",
-            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+            content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "404", description = "Cuenta no disponible",
-            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+            content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "429", description = "Se alcanzó el límite de consultas",
-            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+            content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
     public ConsultaSaldoResponse consultar(@Valid @RequestBody ConsultaSaldoRequest req) {
         return servicio.consultar(req);
     }

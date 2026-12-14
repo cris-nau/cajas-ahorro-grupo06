@@ -22,13 +22,13 @@ import lombok.RequiredArgsConstructor;
 @RequestMapping("/api/contabilidad")
 @Tag(name = "Contabilidad", description = "Ingresos y egresos administrativos, reversos y cierre diario (RF-019)")
 @ApiResponse(responseCode = "400", description = "Datos inválidos",
-        content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+        content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
 @ApiResponse(responseCode = "401", description = "Se requiere una credencial vigente",
-        content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+        content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
 @ApiResponse(responseCode = "403", description = "Falta el permiso para la operación",
-        content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+        content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
 @ApiResponse(responseCode = "409", description = "Jornada cerrada o incumplimiento de una regla contable",
-        content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+        content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
 @RequiredArgsConstructor
 public class ContabilidadController {
 
@@ -49,7 +49,7 @@ public class ContabilidadController {
             description = "Crea un único contra-asiento en la fecha actual e invierte el Debe y el Haber del original.")
     @ApiResponse(responseCode = "201", description = "Contra-asiento registrado", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "404", description = "Asiento original inexistente",
-            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+            content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
     public AsientoResponse reversar(@PathVariable Long id) {
         return contabilidad.reversar(id);
     }

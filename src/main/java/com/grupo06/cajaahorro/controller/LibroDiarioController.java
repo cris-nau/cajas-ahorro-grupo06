@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.*;
 import com.grupo06.cajaahorro.dto.FiltroLibroDiario;
 import com.grupo06.cajaahorro.dto.FiltroLibroDiario.Formato;
 import com.grupo06.cajaahorro.dto.LibroDiarioResponse;
+import com.grupo06.cajaahorro.exception.ErrorResponse;
 import com.grupo06.cajaahorro.service.LibroDiarioService;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -40,10 +41,14 @@ public class LibroDiarioController {
             @Content(mediaType = "application/json", schema = @Schema(implementation = LibroDiarioResponse.class)),
             @Content(mediaType = "application/pdf", schema = @Schema(type = "string", format = "binary")),
             @Content(mediaType = XLSX, schema = @Schema(type = "string", format = "binary"))})
-    @ApiResponse(responseCode = "400", description = "Filtros inválidos")
-    @ApiResponse(responseCode = "401", description = "Se requiere autenticación")
-    @ApiResponse(responseCode = "403", description = "Sin permiso para consultar o exportar")
-    @ApiResponse(responseCode = "409", description = "Rango de fechas invertido")
+    @ApiResponse(responseCode = "400", description = "Filtros inválidos",
+            content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(responseCode = "401", description = "Se requiere autenticación",
+            content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(responseCode = "403", description = "Sin permiso para consultar o exportar",
+            content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(responseCode = "409", description = "Rango de fechas invertido",
+            content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
     public ResponseEntity<?> consultar(@Valid @ModelAttribute @ParameterObject FiltroLibroDiario filtro)
             throws IOException {
         var diario = servicio.consultar(filtro);
