@@ -11,6 +11,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 /**
  * Convierte las excepciones en respuestas JSON en español, sin trazas técnicas (RNF-USA-04).
@@ -49,6 +50,13 @@ public class ManejadorGlobalErrores {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ErrorResponse> jsonInvalido(HttpMessageNotReadableException ex) {
         return responder(HttpStatus.BAD_REQUEST, "El cuerpo de la solicitud no tiene un formato válido", null);
+    }
+
+    /** Valor de la URL con formato o valor no permitido (ej.: un código de parámetro que no existe). */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ErrorResponse> tipoParametro(MethodArgumentTypeMismatchException ex) {
+        return responder(HttpStatus.BAD_REQUEST, "Parámetro inválido",
+                Map.of(ex.getName(), "Revise el formato o los valores permitidos"));
     }
 
     /** Cualquier otro error: se registra en consola, pero al cliente no se le muestra la traza. */
