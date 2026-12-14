@@ -3,6 +3,7 @@ package com.grupo06.cajaahorro.config;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.slf4j.Logger;
@@ -10,6 +11,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.core.env.Environment;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,6 +42,7 @@ public class DatosIniciales implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(DatosIniciales.class);
     private static final String ADMIN = "admin";
+    static final List<String> USUARIOS_DEMO = List.of("cajero", "comite", "contador", "gerente");
 
     private final PerfilRepository perfilRepository;
     private final UsuarioRepository usuarioRepository;
@@ -47,6 +50,7 @@ public class DatosIniciales implements ApplicationRunner {
     private final ParametroRepository parametroRepository;
     private final TipoAportacionRepository tipoAportacionRepository;
     private final PasswordEncoder passwordEncoder;
+    private final Environment entorno;
     private final String claveAdmin;
     private final boolean datosDemo;
     private final String claveDemo;
@@ -54,6 +58,7 @@ public class DatosIniciales implements ApplicationRunner {
     public DatosIniciales(PerfilRepository perfilRepository, UsuarioRepository usuarioRepository,
                           PlanCuentasRepository planCuentasRepository, ParametroRepository parametroRepository,
                           TipoAportacionRepository tipoAportacionRepository, PasswordEncoder passwordEncoder,
+                          Environment entorno,
                           @Value("${app.admin.clave-inicial:}") String claveAdmin,
                           @Value("${app.datos-demo:false}") boolean datosDemo,
                           @Value("${app.datos-demo.clave:Demo2026}") String claveDemo) {
@@ -63,6 +68,7 @@ public class DatosIniciales implements ApplicationRunner {
         this.parametroRepository = parametroRepository;
         this.tipoAportacionRepository = tipoAportacionRepository;
         this.passwordEncoder = passwordEncoder;
+        this.entorno = entorno;
         this.claveAdmin = claveAdmin;
         this.datosDemo = datosDemo;
         this.claveDemo = claveDemo;
@@ -71,6 +77,9 @@ public class DatosIniciales implements ApplicationRunner {
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
+        if (entorno.matchesProfiles(ValidadorEntorno.PERFIL_PRODUCCION)) {
+            rechazarCuentasDeEjemplo();
+        }
         cargarPerfiles();
         if (usuarioRepository.count() == 0) {
             if (!claveAdmin.matches(PoliticaClave.PATRON)) {
@@ -91,6 +100,30 @@ public class DatosIniciales implements ApplicationRunner {
             cargarPlanCuentas();
             cargarParametros();
             cargarTiposAportacion();
+        }
+    }
+
+    /**
+     * DATOS_DEMO=false evita crear los usuarios de prueba, pero no borra los que ya existan si se
+     * reutiliza una base de desarrollo. En producción no se arranca mientras alguno siga activo con
+     * la clave publicada en el repositorio.
+     */
+    void rechazarCuentasDeEjemplo() {
+        Map<String, String> clavesPublicas = new HashMap<>();
+        clavesPublicas.put(ADMIN, ValidadorEntorno.CLAVE_ADMIN_EJEMPLO);
+        USUARIOS_DEMO.forEach(u -> clavesPublicas.put(u, claveDemo));
+        List<String> expuestos = clavesPublicas.entrySet().stream()
+                .filter(e -> usuarioRepository.findByNombreUsuario(e.getKey())
+                        .filter(u -> u.getEstado() == EstadoUsuario.ACTIVO)
+                        .filter(u -> passwordEncoder.matches(e.getValue(), u.getClaveHash()))
+                        .isPresent())
+                .map(Map.Entry::getKey)
+                .sorted()
+                .toList();
+        if (!expuestos.isEmpty()) {
+            throw new IllegalStateException("Configuración insegura para producción: los usuarios " + expuestos
+                    + " siguen activos con la clave de ejemplo del repositorio. Cambie su clave o desactívelos, "
+                    + "o use una base de datos nueva");
         }
     }
 

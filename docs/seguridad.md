@@ -24,7 +24,13 @@ export JWT_SECRETO='<32 caracteres aleatorios o más>'
 export ADMIN_CLAVE='<clave inicial del admin>'   # solo se usa la primera vez
 ```
 
-Con el perfil `prod`, la aplicación **no arranca** si falta `JWT_SECRETO`, si se usa el secreto o la clave de ejemplo, o si `DATOS_DEMO` está activo (ver `config/ValidadorEntorno.java`). En desarrollo solo muestra un aviso en la consola.
+Con el perfil `prod`, la aplicación **no arranca** en estos casos:
+- Falta `JWT_SECRETO`, o se usan el secreto o la clave de ejemplo, o `DATOS_DEMO` está activo (ver `config/ValidadorEntorno.java`).
+- La base tiene usuarios `admin`, `cajero`, `comite`, `contador` o `gerente` activos con la clave publicada en el repositorio. Esto pasa si se reutiliza una base de desarrollo (ver `DatosIniciales.rechazarCuentasDeEjemplo`). Hay que cambiar sus claves, desactivarlos o usar una base nueva.
+
+En desarrollo, los tres primeros casos solo muestran un aviso en la consola.
+
+Además, en producción Swagger y `/v3/api-docs` están desactivados (responden 404) y no se imprime el SQL en la consola.
 
 ## Respuestas de seguridad
 
