@@ -2,11 +2,14 @@ package com.grupo06.cajaahorro.dto;
 
 import java.math.BigDecimal;
 
+import com.grupo06.cajaahorro.dto.validacion.EnteroFinanciero;
 import jakarta.validation.constraints.*;
+import tools.jackson.databind.annotation.JsonDeserialize;
 
 public record LineaContable(
         @NotNull(message = "Indique una cuenta contable")
         @Positive(message = "El identificador de cuenta debe ser positivo")
+        @JsonDeserialize(using = EnteroFinanciero.class)
         Integer idCuentaContable,
 
         @NotNull(message = "Indique el Debe o escriba cero")
