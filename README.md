@@ -26,8 +26,8 @@ Las tareas se gestionan con **GitHub Issues** y el tablero **Projects** del repo
 | #2 | Módulo Socios | RF-005, RF-006 | Christian |
 | #3 | Configuración y seguridad | RF-001 a RF-004, RF-007 | Edwin |
 | #4 | Movimientos y contabilidad | RF-008 a RF-012, RF-018 a RF-020 | Josué |
-| #5 | Créditos y reportes | RF-013 a RF-017, RF-021, RF-022 | Kevin |
-| #6 | PDF final y conclusiones | — | Kevin |
+| #6 | Créditos y reportes | RF-013 a RF-017, RF-021, RF-022 | Kevin |
+| #7 | PDF final y conclusiones | — | Kevin |
 
 ## Módulos del sistema
 
@@ -138,6 +138,8 @@ docker compose up -d
 ## Documentación de la API
 
 Todos los servicios se documentan con **Swagger / OpenAPI** y se pueden probar desde `http://localhost:8080/swagger-ui.html` con el botón *Try it out*.
+
+Guías de prueba por módulo: [Configuración y seguridad](docs/guia-pruebas-configuracion.md), [Movimientos y contabilidad](docs/movimientos-contabilidad.md) y [Créditos y reportes](docs/creditos-reportes.md).
 
 ## Manejo de errores
 

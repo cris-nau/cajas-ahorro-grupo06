@@ -1,5 +1,6 @@
 package com.grupo06.cajaahorro.config;
 
+import static com.grupo06.cajaahorro.model.Accion.APROBAR;
 import static com.grupo06.cajaahorro.model.Accion.CONSULTAR;
 import static com.grupo06.cajaahorro.model.Accion.EDITAR;
 import static com.grupo06.cajaahorro.model.Accion.REGISTRAR;
@@ -49,6 +50,17 @@ public class SecurityConfig {
 
                     // Módulo 2: Socios y cuentas
                     porModulo(rutas, Modulo.SOCIOS, "/api/socios/**", "/api/cuentas/**");
+
+                    // Módulo 4: Créditos. Solo el Comité (CREDITOS:APROBAR) resuelve solicitudes (RNF-SEG-02).
+                    rutas.requestMatchers(HttpMethod.POST, "/api/creditos/solicitudes/*/resolucion")
+                            .hasAuthority(Modulo.CREDITOS.permiso(APROBAR));
+                    porModulo(rutas, Modulo.CREDITOS, "/api/creditos/**");
+
+                    // Módulo 6: Reportes de Kevin (RF-021, RF-022). Exportar PDF/XLSX exige además
+                    // REPORTES:EXPORTAR, que se verifica en ServicioReportes.
+                    rutas.requestMatchers(HttpMethod.GET, "/api/reportes/historial-ahorros",
+                                    "/api/reportes/resumen-aportaciones", "/api/reportes/cartera-creditos")
+                            .hasAuthority(Modulo.REPORTES.permiso(CONSULTAR));
 
                     // Los demás módulos agregan aquí sus rutas al integrarse (ver docs/seguridad.md).
                     rutas.anyRequest().authenticated();
