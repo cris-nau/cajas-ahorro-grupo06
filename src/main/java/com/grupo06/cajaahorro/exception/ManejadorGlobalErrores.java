@@ -25,6 +25,23 @@ public class ManejadorGlobalErrores {
 
     private static final Logger log = LoggerFactory.getLogger(ManejadorGlobalErrores.class);
 
+    /** Login, bloqueo y sesión (401, 403 o 423 según el caso). */
+    @ExceptionHandler(AutenticacionException.class)
+    public ResponseEntity<ErrorResponse> autenticacion(AutenticacionException ex) {
+        return responder(ex.getEstado(), ex.getMessage(), null);
+    }
+
+    /** Movimientos, contabilidad y créditos (401, 403 o 429 según el caso). */
+    @ExceptionHandler(AccesoFinancieroException.class)
+    public ResponseEntity<ErrorResponse> acceso(AccesoFinancieroException ex) {
+        return responder(ex.getEstado(), ex.getMessage(), null);
+    }
+
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<ErrorResponse> faltaParametro(MissingServletRequestParameterException ex) {
+        return responder(HttpStatus.BAD_REQUEST, "Falta un parámetro obligatorio",
+                Map.of(ex.getParameterName(), "Indique el parámetro"));
+    }
 
     @ExceptionHandler(RecursoNoEncontradoException.class)
     public ResponseEntity<ErrorResponse> noEncontrado(RecursoNoEncontradoException ex) {

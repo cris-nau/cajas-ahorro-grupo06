@@ -8,9 +8,12 @@ import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -22,6 +25,11 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
+import com.grupo06.cajaahorro.config.DatosIniciales;
+import com.grupo06.cajaahorro.model.Accion;
+import com.grupo06.cajaahorro.model.Modulo;
+import com.grupo06.cajaahorro.model.Perfil;
+import com.grupo06.cajaahorro.model.Usuario;
 import com.grupo06.cajaahorro.service.*;
 
 import static org.mockito.Mockito.when;
@@ -63,6 +71,10 @@ abstract class BaseFinancieraIT {
     @MockitoBean protected SeguridadFinanciera seguridad;
     @MockitoBean protected ConfiguracionMovimiento configuracion;
     @MockitoBean protected LiquidacionAutorizada liquidacion;
+    /** Los datos iniciales (perfiles, admin, plan de ejemplo) no se cargan: cada prueba prepara los suyos. */
+    @MockitoBean DatosIniciales datosIniciales;
+    @Autowired private TokenService tokens;
+    private String token;
 
     protected void prepararDatos() {
         admin.execute("""
@@ -88,8 +100,28 @@ abstract class BaseFinancieraIT {
                 1, 1, "0100000009", EnumSet.allOf(AccionFinanciera.class))));
     }
 
+    /**
+     * Token del operador de prueba (id 1) con todos los permisos: supera el filtro de SecurityConfig.
+     * Qué puede hacer dentro de cada módulo lo siguen decidiendo los mocks de SeguridadFinanciera.
+     */
+    private String token() {
+        if (token == null) {
+            Perfil perfil = new Perfil();
+            perfil.setNombre("PRUEBA");
+            perfil.asignarMatriz(Arrays.stream(Modulo.values())
+                    .collect(Collectors.toMap(Function.identity(), m -> EnumSet.allOf(Accion.class))));
+            Usuario operador = new Usuario();
+            operador.setIdUsuario(1);
+            operador.setNombreUsuario("prueba");
+            operador.setPerfil(perfil);
+            token = tokens.emitir(operador).valor();
+        }
+        return token;
+    }
+
     private HttpRequest.Builder solicitud(String ruta) {
-        return HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + puerto + ruta)).timeout(Duration.ofSeconds(45));
+        return HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + puerto + ruta)).timeout(Duration.ofSeconds(45))
+                .header("Authorization", "Bearer " + token());
     }
 
     protected HttpResponse<String> post(String ruta, String json) throws Exception {
