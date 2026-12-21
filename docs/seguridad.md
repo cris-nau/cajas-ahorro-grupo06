@@ -98,7 +98,7 @@ Las interfaces del módulo financiero están implementadas sobre este módulo:
 | CERRAR_DIA | CONTABILIDAD:APROBAR | Contador |
 | CONSULTAR_DIARIO | CONTABILIDAD:CONSULTAR | Administrador, Contador, Gerencia |
 | EXPORTAR_DIARIO | CONTABILIDAD:CONSULTAR y REPORTES:EXPORTAR | Administrador, Contador, Gerencia |
-| CONSULTAR_SALDO | Sin asignar: requiere la credencial del canal del socio (RF-012) | — |
+| CONSULTAR_SALDO | Credencial del socio (`CANAL_SOCIO:CONSULTAR_SALDO`) | Ningún perfil interno: solo el socio |
 
 El Libro Diario (RF-020) es para el Contador, el Auditor y la Gerencia. Por eso exige `CONTABILIDAD:CONSULTAR` y no `REPORTES:CONSULTAR`, que también tienen el Cajero y el Comité.
 
@@ -107,5 +107,22 @@ El Libro Diario (RF-020) es para el Contador, el Auditor y la Gerencia. Por eso 
   - El otro lado del asiento es la **contrapartida** de esa cuenta. En un depósito va al Debe la contrapartida (Caja) y al Haber la cuenta; en un retiro, al revés.
   - Si la cuenta o su contrapartida faltan o están inactivas, no hay mapeo y el movimiento se rechaza con 409.
   - El límite diario de retiro es el parámetro `LIMITE_DIARIO_RETIRO`.
+
+## Canal web del socio (RF-012, RNF-SEG-05)
+
+El socio no es un usuario interno y el DDL no guarda una clave para él. Por eso se identifica con una **credencial de consulta**: un JWT firmado por el sistema que emite ventanilla.
+
+1. El cajero (`SOCIOS:REGISTRAR`) identifica al socio y ejecuta `POST /api/socios/{id}/credencial-consulta`. Solo se emite a un socio activo, y la emisión queda en la bitácora sin el token.
+2. El token lleva el id y la cédula del socio, dura `app.jwt.socio-dias` (30 días) y su única autoridad es `CANAL_SOCIO:CONSULTAR_SALDO`.
+3. Con ese token, el socio usa `POST /api/consulta/saldo`. `ServicioWebConsulta` exige que la cédula sea la suya y la consulta solo encuentra sus propias cuentas.
+
+| Caso | Respuesta |
+|---|---|
+| Sin token, o token de un socio que ya se inactivó | 401 |
+| Token de un usuario interno, o cédula de otra persona | 403 |
+| Cuenta que no es del socio | 404 sin datos |
+| Más de 10 consultas por minuto desde la misma IP | 429 |
+
+La credencial no abre ninguna ruta interna, ni siquiera `/api/auth/yo` ni `/api/auth/renovar`, porque esas rutas exigen una sesión de personal (`SecurityConfig`). Para revocarla antes de que venza hay que inactivar al socio, porque el DDL no tiene una tabla de credenciales.
 
 `LiquidacionAutorizada` (RF-011, retiro de aportaciones no retirables por liquidación del socio) sigue sin implementación: mientras no exista, esos retiros se rechazan.

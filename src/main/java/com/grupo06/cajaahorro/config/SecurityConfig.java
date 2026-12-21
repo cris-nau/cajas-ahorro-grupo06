@@ -11,14 +11,20 @@ import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.annotation.web.configurers.AuthorizeHttpRequestsConfigurer;
+import org.springframework.security.authentication.AuthenticationTrustResolverImpl;
+import org.springframework.security.authorization.AuthorizationDecision;
+import org.springframework.security.authorization.AuthorizationManager;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
 
 import com.grupo06.cajaahorro.model.Modulo;
+import com.grupo06.cajaahorro.controller.ConsultaSaldoController;
+import com.grupo06.cajaahorro.service.TokenService;
 import com.grupo06.cajaahorro.service.UsuarioActual;
 
 /**
@@ -33,6 +39,15 @@ public class SecurityConfig {
             "/api/auth/login", "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**", "/error"
     };
 
+    /**
+     * Rutas que no exigen un permiso concreto: basta una sesión interna. La credencial del socio no
+     * sirve aquí, aunque esté firmada por el sistema: solo abre la consulta de saldo.
+     */
+    private static final AuthorizationManager<RequestAuthorizationContext> SOLO_PERSONAL = (autenticacion, contexto) ->
+            new AuthorizationDecision(new AuthenticationTrustResolverImpl().isAuthenticated(autenticacion.get())
+                    && autenticacion.get().getAuthorities().stream()
+                            .noneMatch(a -> TokenService.PERMISO_CONSULTA_SOCIO.equals(a.getAuthority())));
+
     @Bean
     SecurityFilterChain filtroSeguridad(HttpSecurity http, RespuestasSeguridad respuestas) throws Exception {
         http
@@ -40,7 +55,12 @@ public class SecurityConfig {
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(rutas -> {
                     rutas.requestMatchers(RUTAS_PUBLICAS).permitAll();
-                    rutas.requestMatchers("/api/auth/**").authenticated();
+
+                    // Canal web del socio (RF-012, RNF-SEG-05): solo con la credencial del socio
+                    rutas.requestMatchers(HttpMethod.POST, ConsultaSaldoController.RUTA)
+                            .hasAuthority(TokenService.PERMISO_CONSULTA_SOCIO);
+
+                    rutas.requestMatchers("/api/auth/**").access(SOLO_PERSONAL);
 
                     // Módulo 1: Configuración
                     porModulo(rutas, Modulo.USUARIOS, "/api/usuarios/**", "/api/perfiles/**");
@@ -63,7 +83,7 @@ public class SecurityConfig {
                             .hasAuthority(Modulo.REPORTES.permiso(CONSULTAR));
 
                     // Los demás módulos agregan aquí sus rutas al integrarse (ver docs/seguridad.md).
-                    rutas.anyRequest().authenticated();
+                    rutas.anyRequest().access(SOLO_PERSONAL);
                 })
                 .oauth2ResourceServer(o -> o
                         .jwt(j -> j.jwtAuthenticationConverter(convertidorPermisos()))

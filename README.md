@@ -129,6 +129,23 @@ cajas-ahorro-grupo06/
    http://localhost:8080/swagger-ui.html
    ```
 
+5. Iniciar sesión: todas las rutas, salvo el login y Swagger, exigen un token JWT.
+   - Ejecutar `POST /api/auth/login` con un usuario de prueba, por ejemplo `{"nombreUsuario":"cajero","clave":"Demo2026"}`.
+   - Copiar el `token` de la respuesta, pulsar **Authorize** y pegarlo.
+   - El token dura 10 minutos y se renueva con `POST /api/auth/renovar` (RNF-SEG-06).
+
+   Usuarios de prueba, que se crean con la base vacía y `app.datos-demo=true`:
+
+   | Usuario | Clave | Perfil | Qué puede hacer |
+   |---|---|---|---|
+   | `admin` | `Admin2026` | ADMINISTRADOR | Usuarios, perfiles, parámetros, plan de cuentas y tipos de aportación |
+   | `cajero` | `Demo2026` | CAJERO | Socios, cuentas, depósitos, retiros, solicitudes de crédito y cobros |
+   | `comite` | `Demo2026` | COMITE_CREDITO | Aprueba o rechaza créditos |
+   | `contador` | `Demo2026` | CONTADOR | Plan de cuentas, asientos, reversos, cierre diario y Libro Diario |
+   | `gerente` | `Demo2026` | GERENCIA | Consultas y reportes |
+
+   Estas claves están publicadas en el repositorio y solo sirven para desarrollo. Con el perfil `prod` la aplicación no arranca con ellas: ver [`docs/seguridad.md`](docs/seguridad.md#producción).
+
 **Si se modifica el DDL**, recrear la base para que se vuelva a cargar:
 ```bash
 docker compose down -v
@@ -139,7 +156,13 @@ docker compose up -d
 
 Todos los servicios se documentan con **Swagger / OpenAPI** y se pueden probar desde `http://localhost:8080/swagger-ui.html` con el botón *Try it out*.
 
-Guías de prueba por módulo: [Configuración y seguridad](docs/guia-pruebas-configuracion.md), [Movimientos y contabilidad](docs/movimientos-contabilidad.md) y [Créditos y reportes](docs/creditos-reportes.md).
+Guías de prueba por módulo: [Configuración y seguridad](docs/guia-pruebas-configuracion.md), [Movimientos y contabilidad](docs/movimientos-contabilidad.md) y [Créditos y reportes](docs/creditos-reportes.md). La matriz de permisos por perfil está en [`docs/seguridad.md`](docs/seguridad.md).
+
+**Consulta de saldo del socio (RF-012).** Es el canal web del socio y no usa los usuarios internos:
+1. El cajero emite la credencial del socio con `POST /api/socios/{id}/credencial-consulta`. El token dura 30 días.
+2. Con ese token en **Authorize**, el socio consulta `POST /api/consulta/saldo` con su cédula y su número de cuenta, y recibe el saldo y sus 0 a 3 últimos movimientos.
+
+La credencial no sirve para ninguna otra ruta y deja de valer si el socio se inactiva. Se admiten como máximo 10 consultas por minuto por IP.
 
 ## Manejo de errores
 
@@ -156,9 +179,14 @@ Todos los errores responden con el mismo formato JSON y mensajes en español, si
 
 | Código | Cuándo ocurre |
 |---|---|
-| 400 | Datos inválidos o JSON mal formado |
-| 404 | El recurso buscado no existe |
-| 409 | Se incumple una regla de negocio de la SRS |
+| 400 | Datos inválidos, JSON mal formado o parámetro faltante o inválido |
+| 401 | Falta el token, no es válido o ya expiró; usuario o clave incorrectos |
+| 403 | El perfil no tiene permiso para la acción, o el usuario o perfil está inactivo |
+| 404 | El recurso o la ruta no existe |
+| 405 | La ruta no admite ese método HTTP |
+| 409 | Se incumple una regla de negocio de la SRS, o el dato ya existe |
+| 423 | Usuario bloqueado 15 minutos tras 5 intentos fallidos (RNF-SEG-01) |
+| 429 | Se superó el límite de consultas de saldo (RNF-SEG-05) |
 | 500 | Error interno no controlado |
 
 ## Flujo de trabajo con Git

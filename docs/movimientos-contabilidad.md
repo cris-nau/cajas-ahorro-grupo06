@@ -4,7 +4,11 @@
 
 La [SRS, §§3–4 y anexo C](T02_01_Grupo06_Naula_Christian.pdf) fija los criterios. La [SDD, §§2–7 y figuras 4–5](T02_02_Grupo06_NaulaChristian.pdf) fija las capas y el orden de persistencia. La rama parte de `f03bc51` con RF-005/006 de Christian. La SRS amplía el resumen del issue con ingresos, egresos, cierre y exportación. Los tres formatos del diario y de los comprobantes forman parte de esta entrega.
 
-**Estado de integración.** Las diez rutas nuevas están protegidas. Sin `SeguridadFinanciera`, una solicitud válida recibe 401. Las identidades, mapeos y autorizaciones usados en los casos positivos provienen exclusivamente de pruebas. El [registro de verificación](verificacion-issue-4.md) distingue la prueba del JAR sin adaptadores de las pruebas de integración con PostgreSQL. Antes de exponer la aplicación hay que conectar la seguridad del equipo, también en las rutas preexistentes de socios y cuentas.
+**Estado de integración.** Las diez rutas nuevas están protegidas y conectadas con la seguridad del equipo:
+- Desde el PR #12, `SeguridadFinancieraJwt` toma la identidad y los permisos del JWT (RF-002), y `ConfiguracionMovimientoPlanCuentas` toma las cuentas del plan de cuentas (RF-003, RF-007).
+- La consulta de saldo (RF-012) usa la credencial del socio que emite ventanilla con `POST /api/socios/{id}/credencial-consulta`.
+
+Ver [`seguridad.md`](seguridad.md). En las pruebas de integración, las identidades y los mapeos siguen viniendo de simulaciones. El [registro de verificación](verificacion-issue-4.md) describe el estado anterior a esa integración.
 
 ## Trazabilidad y aceptación
 
@@ -16,7 +20,7 @@ Las rutas llevan el prefijo `/api`. Cada fila muestra el resultado obtenido en e
 | 009 | POST `/movimientos/ahorros/retiros` | Se respetaron el disponible, el tope acumulado y la última vigencia. En cada par concurrente incompatible se registró un retiro y se rechazó el otro. | Parcial · MovimientoIT. Falta el código y alcance definitivo del parámetro. |
 | 010 | POST `/movimientos/aportaciones/depositos` | Se rechazaron socio y tipo inactivos, mínimo incumplido, importe fijo incorrecto y período inválido. Se guardó el período de los aportes válidos. | Parcial · MovimientoIT. Falta integración con RF-003/007 y comprobar RF-021 con Kevin. |
 | 011 | POST `/movimientos/aportaciones/retiros` | Se bloquearon garantía vigente o vencida, pignoración, saldo insuficiente y tipo restringido. Se comprobó la liquidación con un proveedor de prueba. | Parcial · MovimientoIT. Faltan reglamento y contratos de garantías y liquidación. |
-| 012 | POST `/consulta/saldo` · ServicioWebConsulta | Con 0, 1, 2 y 5 movimientos devolvió 0, 1, 2 y 3. Se comprobaron 401, 403, 404 y la petición 11 con 429. | Parcial · ConsultaSaldoIT, ServicioWebConsultaTest y LimiteConsultasSaldoTest. Falta credencial real del canal. |
+| 012 | POST `/consulta/saldo` · ServicioWebConsulta | Con 0, 1, 2 y 5 movimientos devolvió 0, 1, 2 y 3. Se comprobaron 401, 403, 404 y la petición 11 con 429. | Cumplido · ConsultaSaldoIT, ServicioWebConsultaTest, LimiteConsultasSaldoTest y CanalSocioSeguridadTest. La credencial del socio la emite ventanilla. |
 | 018 | `ServicioContable.automatico` · interno | Requiere transacción activa. Partida doble exacta, veinte números distintos bajo concurrencia, ausencia de mapeo y fallos sin escrituras parciales. | Implementado y verificado en movimientos · ServicioContableTest y MovimientoIT. RF-016/017 aún no integrados. |
 | 019 | POST `/contabilidad/asientos`, `/contabilidad/asientos/{id}/reverso`, `/contabilidad/cierre-diario` | Ingreso o egreso por líneas, dos reversos concurrentes con un solo éxito, original intacto, cierre único y rechazo por un centavo de descuadre. | Parcial · ContabilidadIT, ContabilidadControllerTest y MovimientoIT. Reverso directo limitado a administrativos. |
 | 020 | GET `/reportes/libro-diario` · LibroDiarioService | Fechas inclusivas, filtros por cuenta y operación. Debe y Haber de 17,55 cada uno en JSON, PDF y XLSX reabiertos. | Implementado y verificado con permisos de prueba · LibroDiarioIT, LibroDiarioServiceTest y TablaExportableTest. Falta RBAC real. |
@@ -78,6 +82,8 @@ El diario acepta `JSON` por defecto, `PDF` o `XLSX`. El tipo admite `DEPOSITO`, 
 ## Acuerdos de integración pendientes
 
 ### Edwin · [Issue #3](https://github.com/cris-nau/cajas-ahorro-grupo06/issues/3)
+
+> **Resuelto.** `SeguridadFinanciera` y `ConfiguracionMovimiento` se implementaron en el PR #12, y la credencial del socio para RF-012 en el PR siguiente. Los acuerdos de abajo se conservan como referencia del contrato.
 
 - `SeguridadFinanciera.actual()` debe resolver la identidad autenticada en el filtro común de RF-002, comprobar vigencia y entregar permisos de `AccionFinanciera`. Se exige id de usuario interno o, para consulta, id y cédula del titular autenticado. El proveedor ausente o la credencial inválida dan 401. La falta de permiso o la cédula ajena dan 403. La combinación de cuenta y titular inexistente da 404 genérico. Sin permiso de exportación no se descarga el diario.
 - `ConfiguracionMovimiento.cuentas(tipoCuenta, operacion, cuentaContableAportacion)` resuelve Debe y Haber desde el catálogo real, incluida la contrapartida. La cuenta del tipo de aporte debe aparecer en el par. `codigoLimiteDiario()` identifica el parámetro acordado. La lectura se hace en cada retiro y descarta vigencias futuras. Sin configuración válida se responde 409. No hay códigos, importes ni usuarios predeterminados.
