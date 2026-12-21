@@ -1,6 +1,6 @@
 # Guía de pruebas en Swagger · Configuración y seguridad
 
-**Issue #3 · RF-001 a RF-004, RF-007 · RNF-SEG-01, 02 y 04**
+**Issue #3 · RF-001 a RF-004, RF-007 · RNF-SEG-01, 02 y 04 · Integración con Movimientos y Contabilidad (sección 11)**
 
 Recorrido paso a paso para comprobar el módulo desde Swagger. Cada paso indica qué enviar y qué respuesta esperar. Se recomienda probar en este orden.
 
@@ -50,7 +50,6 @@ Abrir `http://localhost:8080/swagger-ui.html`.
 | 2.1 | `POST /api/auth/login` con `{"nombreUsuario":"admin","clave":"Admin2026"}` | **200** con `token`, `expiraEn` (10 min) y la lista de `permisos` |
 | 2.2 | Copiar el `token` (sin comillas), pulsar **Authorize**, pegarlo y pulsar *Authorize* | El candado queda cerrado |
 | 2.3 | `GET /api/auth/yo` | **200** con perfil `ADMINISTRADOR` y sus permisos |
-
 | 2.4 | `POST /api/auth/renovar` | **200** con un token nuevo y `expiraEn` 10 minutos más tarde |
 
 Swagger recuerda el token al recargar la página. Si pasan 10 minutos sin renovar, todas las rutas responden 401 y hay que repetir 2.1 y 2.2.
@@ -176,7 +175,78 @@ Sin el paso 9.4, el usuario vuelve a entrar solo cuando pasan 15 minutos.
 | 10.1 | Como `admin`: `POST /api/auth/cambiar-clave` con `{"claveActual":"Admin2026","claveNueva":"NuevaClave2026"}` | **204** |
 | 10.2 | Login con la clave anterior | **401** |
 
-## 11. Revisar la base de datos
+## 11. Movimientos y Contabilidad con cada perfil (integración)
+
+Comprueba que el módulo financiero usa el login y los permisos de RF-002, y las cuentas del plan de cuentas. Cada paso indica con qué usuario hacer login y poner el token en **Authorize**. `<hoy>` es la fecha actual (`AAAA-MM-DD`) y `<mes>` el mes actual (`AAAA-MM`).
+
+**Preparar un socio y sus cuentas** (como `cajero`):
+
+| Paso | Petición | Resultado esperado |
+|---|---|---|
+| 11.1 | `POST /api/socios` con el JSON de abajo | **201**. Anotar `idSocio` |
+| 11.2 | `POST /api/cuentas` con `{"idSocio":<idSocio>,"tipoCuenta":"AHORRO_VISTA"}` | **201**. Anotar el `numeroCuenta` de ahorros |
+| 11.3 | `POST /api/cuentas` con `{"idSocio":<idSocio>,"tipoCuenta":"APORTACION"}` | **201**. Anotar el `numeroCuenta` de aportaciones |
+
+```json
+{
+  "cedula": "0100000074",
+  "nombres": "Ana",
+  "apellidos": "Torres",
+  "fechaNacimiento": "1990-05-10",
+  "direccion": "Calle 1",
+  "telefono": "0991234567",
+  "correo": "ana@correo.ec"
+}
+```
+
+**Ventanilla** (RF-008 a RF-011, como `cajero`):
+
+| Paso | Petición | Resultado esperado |
+|---|---|---|
+| 11.4 | `POST /api/movimientos/ahorros/depositos` con `{"numeroCuenta":"<ahorros>","monto":100,"confirmar":false}` | **200**: resumen previo, sin `numeroComprobante` |
+| 11.5 | Lo mismo con `"confirmar":true` | **200** con `numeroComprobante` y `numeroAsiento`. Anotar el comprobante |
+| 11.6 | `POST /api/movimientos/ahorros/retiros` con `{"numeroCuenta":"<ahorros>","monto":30,"concepto":"Retiro en ventanilla","confirmar":true}` | **200** |
+| 11.7 | Retiro de `1000` | **409** `"El monto supera el saldo disponible"` |
+| 11.8 | Depósito de `1000` y luego retiro de `600` | **409** `"El retiro supera el límite diario acumulado"` (límite 500) |
+| 11.9 | `POST /api/movimientos/aportaciones/depositos` con `{"numeroCuenta":"<aportaciones>","monto":10,"idTipoAportacion":2,"periodo":"<mes>","confirmar":true}` | **200** |
+| 11.10 | Lo mismo con `"monto":12` | **409** `"El monto incumple el mínimo o valor fijo del tipo"` |
+| 11.11 | `POST /api/movimientos/aportaciones/retiros` con `{"numeroCuenta":"<aportaciones>","monto":10,"idTipoAportacion":2,"concepto":"Retiro","confirmar":true}` | **409** `"El tipo exige una liquidación autorizada"`: el tipo no admite retiro (RF-011) |
+| 11.12 | `GET /api/movimientos/comprobantes/<comprobante>?formato=PDF` | **200**: descarga el PDF |
+
+**Permisos por perfil** (RF-002 y RF-020):
+
+| Paso | Usuario | Petición | Resultado esperado |
+|---|---|---|---|
+| 11.13 | `gerente` | Depósito de 11.5 | **403** |
+| 11.14 | `comite` | `GET /api/movimientos/comprobantes/<comprobante>` | **403** |
+| 11.15 | `contador` | `GET /api/reportes/libro-diario?desde=<hoy>&hasta=<hoy>` | **200**, con `totalDebe` igual a `totalHaber` |
+| 11.16 | `gerente` | Lo mismo con `&formato=XLSX` | **200**: descarga el Excel |
+| 11.17 | `cajero` y `comite` | Consulta de 11.15 | **403**: el Libro Diario es del Contador, el Auditor y la Gerencia |
+
+**Contabilidad** (RF-018 y RF-019):
+
+| Paso | Usuario | Petición | Resultado esperado |
+|---|---|---|---|
+| 11.18 | `cajero` | `POST /api/contabilidad/asientos` con el JSON de abajo | **403** |
+| 11.19 | `contador` | Lo mismo | **201**. Anotar `idAsiento` |
+| 11.20 | `contador` | `POST /api/contabilidad/asientos/<idAsiento>/reverso` | **201** |
+| 11.21 | `gerente` | `POST /api/contabilidad/cierre-diario` con `{"fecha":"<hoy>"}` | **403** |
+
+```json
+{
+  "fecha": "<hoy>",
+  "glosa": "Ajuste administrativo de prueba",
+  "referencia": "AJ-1",
+  "lineas": [
+    {"idCuentaContable": 20, "debe": 5, "haber": 0},
+    {"idCuentaContable": 3, "debe": 0, "haber": 5}
+  ]
+}
+```
+
+En una base limpia, la cuenta 3 es `1101 Caja` y la 20 es `5690 Otros ingresos`.
+
+## 12. Revisar la base de datos
 
 ```bash
 docker compose exec postgres psql -U grupo06 -d cajaahorro
@@ -192,4 +262,12 @@ FROM bitacoraauditoria ORDER BY id_bitacora DESC LIMIT 15;
 
 -- Versiones del parámetro: ninguna fila anterior se modificó
 SELECT codigo, valor, fecha_vigencia, id_usuario FROM parametro WHERE codigo = 'TASA_ACTIVA' ORDER BY fecha_vigencia;
+
+-- Asientos de la sección 11: depósito = Debe 1101 Caja / Haber 2101; retiro, al revés
+SELECT a.numero_asiento, p.codigo, p.nombre, d.debe, d.haber
+FROM asientocontable a JOIN detalleasiento d USING (id_asiento) JOIN plancuentas p USING (id_cuenta_contable)
+ORDER BY a.id_asiento, d.debe DESC;
+
+-- Partida doble: debe devolver 0
+SELECT count(*) FROM (SELECT id_asiento FROM detalleasiento GROUP BY id_asiento HAVING sum(debe) <> sum(haber)) x;
 ```
