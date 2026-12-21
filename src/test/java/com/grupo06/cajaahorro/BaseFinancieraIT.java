@@ -26,9 +26,11 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import com.grupo06.cajaahorro.config.DatosIniciales;
+import com.grupo06.cajaahorro.controller.ConsultaSaldoController;
 import com.grupo06.cajaahorro.model.Accion;
 import com.grupo06.cajaahorro.model.Modulo;
 import com.grupo06.cajaahorro.model.Perfil;
+import com.grupo06.cajaahorro.model.Socio;
 import com.grupo06.cajaahorro.model.Usuario;
 import com.grupo06.cajaahorro.service.*;
 
@@ -75,6 +77,7 @@ abstract class BaseFinancieraIT {
     @MockitoBean DatosIniciales datosIniciales;
     @Autowired private TokenService tokens;
     private String token;
+    private String tokenSocio;
 
     protected void prepararDatos() {
         admin.execute("""
@@ -119,9 +122,24 @@ abstract class BaseFinancieraIT {
         return token;
     }
 
+    /**
+     * Credencial del canal del socio (RF-012): la consulta de saldo no acepta tokens internos. Solo sirve
+     * para superar el filtro; la identidad del socio la siguen decidiendo los mocks de SeguridadFinanciera.
+     */
+    private String tokenSocio() {
+        if (tokenSocio == null) {
+            Socio socio = new Socio();
+            socio.setIdSocio(1);
+            socio.setCedula("0100000009");
+            tokenSocio = tokens.emitirSocio(socio).valor();
+        }
+        return tokenSocio;
+    }
+
     private HttpRequest.Builder solicitud(String ruta) {
+        String credencial = ruta.startsWith(ConsultaSaldoController.RUTA) ? tokenSocio() : token();
         return HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + puerto + ruta)).timeout(Duration.ofSeconds(45))
-                .header("Authorization", "Bearer " + token());
+                .header("Authorization", "Bearer " + credencial);
     }
 
     protected HttpResponse<String> post(String ruta, String json) throws Exception {

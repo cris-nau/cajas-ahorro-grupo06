@@ -16,16 +16,21 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
 
+import com.grupo06.cajaahorro.model.EstadoSocio;
+import com.grupo06.cajaahorro.repository.SocioRepository;
 import com.grupo06.cajaahorro.service.AccionFinanciera;
 import com.grupo06.cajaahorro.service.SeguridadFinanciera;
+import com.grupo06.cajaahorro.service.TokenService;
 import com.grupo06.cajaahorro.service.UsuarioActual;
 
 /**
  * Conecta el módulo financiero con RF-002: la identidad y los permisos salen del JWT de la sesión.
  * Cada acción financiera exige todos los permisos de la matriz que tenga asignados.
+ * La credencial del socio (RF-012) solo concede CONSULTAR_SALDO, y solo mientras el socio siga activo.
  */
 @Component
 public class SeguridadFinancieraJwt implements SeguridadFinanciera {
@@ -45,18 +50,23 @@ public class SeguridadFinancieraJwt implements SeguridadFinanciera {
             Map.entry(AccionFinanciera.CONSULTAR_DIARIO, Set.of(CONTABILIDAD.permiso(CONSULTAR))),
             Map.entry(AccionFinanciera.EXPORTAR_DIARIO,
                     Set.of(CONTABILIDAD.permiso(CONSULTAR), REPORTES.permiso(EXPORTAR)))));
-    // CONSULTAR_SALDO no se asigna: es el canal web del socio (RF-012), que aún no tiene credencial propia.
+    // CONSULTAR_SALDO no se asigna a ningún perfil interno: es del canal web del socio (RF-012).
 
     private final UsuarioActual usuarioActual;
+    private final SocioRepository socios;
 
-    public SeguridadFinancieraJwt(UsuarioActual usuarioActual) {
+    public SeguridadFinancieraJwt(UsuarioActual usuarioActual, SocioRepository socios) {
         this.usuarioActual = usuarioActual;
+        this.socios = socios;
     }
 
     @Override
     public Optional<Identidad> actual() {
-        if (!(SecurityContextHolder.getContext().getAuthentication() instanceof JwtAuthenticationToken)) {
+        if (!(SecurityContextHolder.getContext().getAuthentication() instanceof JwtAuthenticationToken token)) {
             return Optional.empty();
+        }
+        if (TokenService.CANAL_SOCIO.equals(token.getToken().getClaimAsString(TokenService.CLAIM_CANAL))) {
+            return socio(token.getToken());
         }
         Set<String> permisos = usuarioActual.permisos();
         Set<AccionFinanciera> acciones = PERMISOS_REQUERIDOS.entrySet().stream()
@@ -64,5 +74,17 @@ public class SeguridadFinancieraJwt implements SeguridadFinanciera {
                 .map(Map.Entry::getKey)
                 .collect(Collectors.toSet());
         return Optional.of(new Identidad(usuarioActual.id(), null, null, acciones));
+    }
+
+    /** Un socio inactivado deja de consultar aunque su credencial no haya vencido. */
+    private Optional<Identidad> socio(Jwt jwt) {
+        Object id = jwt.getClaims().get(TokenService.CLAIM_ID_SOCIO);
+        String cedula = jwt.getClaimAsString(TokenService.CLAIM_CEDULA);
+        if (!(id instanceof Number numero) || cedula == null) {
+            return Optional.empty();
+        }
+        return socios.findById(numero.intValue())
+                .filter(s -> s.getEstado() == EstadoSocio.ACTIVO && cedula.equals(s.getCedula()))
+                .map(s -> new Identidad(null, s.getIdSocio(), s.getCedula(), Set.of(AccionFinanciera.CONSULTAR_SALDO)));
     }
 }

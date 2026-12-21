@@ -84,7 +84,7 @@ Con la base limpia (`docker compose down -v && docker compose up -d`) y `app.dat
 6. `POST /api/creditos/{numero}/pagos` con `{"cuotas":1,"confirmar":true}` devuelve el recibo. Con `{"cuotas":11,"confirmar":true}` el crédito pasa a `CANCELADO`.
 7. Como `gerente`, prueba `GET /api/reportes/cartera-creditos?desde=2026-01-01&hasta=2026-12-31`, `historial-ahorros?numeroCuenta=AHO-…&desde=…&hasta=…` y `formato=PDF`.
 
-> Las rutas de Movimientos (depósitos y retiros) todavía responden 401 hasta que se agregue el adaptador `SeguridadFinanciera` que propuso Edwin en su nota para Josué. El desembolso y los pagos de créditos no dependen de ese adaptador, porque usan `UsuarioActual` directamente.
+> Desde el PR #12, las rutas de Movimientos (depósitos y retiros) también funcionan con el login: los adaptadores `SeguridadFinancieraJwt` y `ConfiguracionMovimientoPlanCuentas` las conectan con los permisos y el plan de cuentas. El desembolso y los pagos de créditos usan `UsuarioActual` directamente.
 
 ## Pruebas
 
