@@ -83,17 +83,29 @@ Una ruta que no se declara solo exige sesión iniciada.
 
 Para conocer al usuario que opera hay que inyectar `UsuarioActual`, que ofrece `id()`, `perfil()`, `permisos()` y `tienePermiso("MODULO:ACCION")`. Para la auditoría está `BitacoraService.registrar(...)`, que se ejecuta dentro de la transacción de quien la llama.
 
-## Integración con Movimientos (PR #9, Josué)
+## Integración con Movimientos y Contabilidad (RF-008 a RF-012, RF-018 a RF-020)
 
-Hay que implementar `SeguridadFinanciera` con `UsuarioActual` y esta traducción:
+Las interfaces del módulo financiero están implementadas sobre este módulo:
 
-| AccionFinanciera | Permiso |
-|---|---|
-| DEPOSITAR_AHORRO, RETIRAR_AHORRO, DEPOSITAR_APORTACION, RETIRAR_APORTACION | MOVIMIENTOS:REGISTRAR |
-| EXPORTAR_COMPROBANTE | MOVIMIENTOS:EXPORTAR |
-| REGISTRAR_ASIENTO | CONTABILIDAD:REGISTRAR |
-| REVERSAR_ASIENTO | CONTABILIDAD:REVERSAR |
-| CERRAR_DIA | CONTABILIDAD:APROBAR |
-| CONSULTAR_DIARIO | REPORTES:CONSULTAR |
-| EXPORTAR_DIARIO | REPORTES:EXPORTAR |
-| CONSULTAR_SALDO | Pendiente: requiere la credencial del canal del socio (RF-012) |
+- **`config/SeguridadFinancieraJwt`** implementa `SeguridadFinanciera`. Toma la identidad y los permisos del JWT y traduce cada acción financiera a la matriz de RF-002. Una acción exige **todos** los permisos de su fila:
+
+| AccionFinanciera | Permisos | Perfiles base que la tienen |
+|---|---|---|
+| DEPOSITAR_AHORRO, RETIRAR_AHORRO, DEPOSITAR_APORTACION, RETIRAR_APORTACION | MOVIMIENTOS:REGISTRAR | Cajero |
+| EXPORTAR_COMPROBANTE | MOVIMIENTOS:EXPORTAR | Cajero, Contador |
+| REGISTRAR_ASIENTO | CONTABILIDAD:REGISTRAR | Contador |
+| REVERSAR_ASIENTO | CONTABILIDAD:REVERSAR | Contador |
+| CERRAR_DIA | CONTABILIDAD:APROBAR | Contador |
+| CONSULTAR_DIARIO | CONTABILIDAD:CONSULTAR | Administrador, Contador, Gerencia |
+| EXPORTAR_DIARIO | CONTABILIDAD:CONSULTAR y REPORTES:EXPORTAR | Administrador, Contador, Gerencia |
+| CONSULTAR_SALDO | Sin asignar: requiere la credencial del canal del socio (RF-012) | — |
+
+El Libro Diario (RF-020) es para el Contador, el Auditor y la Gerencia. Por eso exige `CONTABILIDAD:CONSULTAR` y no `REPORTES:CONSULTAR`, que también tienen el Cajero y el Comité.
+
+- **`config/ConfiguracionMovimientoPlanCuentas`** implementa `ConfiguracionMovimiento`:
+  - En ahorros usa la cuenta `app.contable.cuenta-ahorros` (2101). En aportaciones usa la cuenta del tipo de aportación.
+  - El otro lado del asiento es la **contrapartida** de esa cuenta. En un depósito va al Debe la contrapartida (Caja) y al Haber la cuenta; en un retiro, al revés.
+  - Si la cuenta o su contrapartida faltan o están inactivas, no hay mapeo y el movimiento se rechaza con 409.
+  - El límite diario de retiro es el parámetro `LIMITE_DIARIO_RETIRO`.
+
+`LiquidacionAutorizada` (RF-011, retiro de aportaciones no retirables por liquidación del socio) sigue sin implementación: mientras no exista, esos retiros se rechazan.
