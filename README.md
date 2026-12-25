@@ -135,6 +135,26 @@ docker compose down -v
 docker compose up -d
 ```
 
+## Pruebas y cobertura
+
+Las pruebas usan JUnit 5, Mockito, AssertJ y MockMvc. La cobertura se mide con JaCoCo.
+
+En Windows (PowerShell), sin necesidad de Docker:
+
+```powershell
+.\mvnw.cmd clean verify "-Dtest=*Test,!CajaahorroApplicationTests"
+```
+
+El informe queda en `target/site/jacoco/index.html`. Para exigir el mínimo de 60 % en métodos se agrega el perfil `cobertura`, que hace fallar la compilación si no se cumple:
+
+```powershell
+.\mvnw.cmd clean verify -Pcobertura "-Dtest=*Test,!CajaahorroApplicationTests"
+```
+
+`lombok.config` marca el código generado por Lombok para que JaCoCo no lo cuente.
+
+**PowerMock:** no se usa porque no es compatible con JUnit 5. Para simular métodos estáticos se usa `mockStatic` de Mockito (ver `CedulaEcuatorianaValidatorTest`).
+
 ## Documentación de la API
 
 Todos los servicios se documentan con **Swagger / OpenAPI** y se pueden probar desde `http://localhost:8080/swagger-ui.html` con el botón *Try it out*.
