@@ -1,8 +1,11 @@
 package com.grupo06.cajaahorro.exception;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -149,7 +152,8 @@ class ManejadorGlobalErroresTest {
     void datoDuplicadoEnLaBaseResponde409SinNombrarLaRestriccion() throws Exception {
         mvc.perform(get("/duplicado")).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error")
-                        .value("El registro entra en conflicto con otro ya existente (dato duplicado o en uso)"));
+                        .value("El registro entra en conflicto con otro ya existente (dato duplicado o en uso)"))
+                .andExpect(content().string(not(containsString("uk_socio_cedula"))));
     }
 
     @Test
@@ -157,7 +161,7 @@ class ManejadorGlobalErroresTest {
         mvc.perform(get("/fallo-interno")).andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.error").value("Ocurrió un error interno. Intente nuevamente."))
                 .andExpect(jsonPath("$.campos").isEmpty())
-                .andExpect(jsonPath("$.trace").doesNotExist());
+                .andExpect(content().string(not(containsString("secreta"))));
     }
 
     @Test

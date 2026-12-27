@@ -298,6 +298,7 @@ class ServicioMovimientoTest {
 
         servicio.procesar(AHORRO_VISTA, RETIRO, ahorro("100.00"));
         assertThat(cuenta.getSaldo()).isEqualTo(new BigDecimal("400.00"));
+        verify(reglas, times(2)).limite("LIMITE", LocalDate.now());
     }
 
     @Test

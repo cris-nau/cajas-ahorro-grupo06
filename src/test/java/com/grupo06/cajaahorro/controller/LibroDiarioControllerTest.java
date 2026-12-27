@@ -70,7 +70,8 @@ class LibroDiarioControllerTest {
     @Test
     void trasladaTodosLosFiltrosYDescargaElExcel() throws Exception {
         var filtro = new FiltroLibroDiario(DESDE, HASTA, 2, Tipo.DEPOSITO, Formato.XLSX);
-        when(servicio.consultar(filtro)).thenReturn(diario());
+        when(servicio.consultar(filtro)).thenReturn(new LibroDiarioResponse(DESDE, HASTA, diario().lineas().subList(0, 1),
+                new BigDecimal("17.55"), new BigDecimal("0.00")));
 
         byte[] xlsx = mvc.perform(diciembre().param("idCuentaContable", "2").param("tipo", "DEPOSITO")
                 .param("formato", "XLSX")).andExpect(status().isOk())
@@ -84,7 +85,7 @@ class LibroDiarioControllerTest {
             var totales = hoja.getRow(hoja.getLastRowNum());
             assertThat(totales.getCell(0).getStringCellValue()).isEqualTo("Totales");
             assertThat(totales.getCell(6).getNumericCellValue()).isEqualTo(17.55);
-            assertThat(totales.getCell(7).getNumericCellValue()).isEqualTo(17.55);
+            assertThat(totales.getCell(7).getNumericCellValue()).isZero();
         }
     }
 

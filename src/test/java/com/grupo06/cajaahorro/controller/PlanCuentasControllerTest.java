@@ -51,7 +51,8 @@ class PlanCuentasControllerTest {
 
     @ParameterizedTest
     @CsvSource({"1101,11-01,codigo,El código debe tener solo dígitos (máximo 20)",
-            "1101,'',codigo,", "Caja,' ',nombre,El nombre es obligatorio"})
+            "1101,'',codigo,", "\"1101\",null,codigo,El código es obligatorio",
+            "Caja,' ',nombre,El nombre es obligatorio"})
     void rechazaDatosInvalidosAlCrearYAlEditar(String valido, String invalido, String campo, String mensaje)
             throws Exception {
         String cuerpo = JSON_VALIDO.replace(valido, invalido);
