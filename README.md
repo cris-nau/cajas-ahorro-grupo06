@@ -193,17 +193,17 @@ Las pruebas de integración (`*IT`) usan PostgreSQL real con Testcontainers, as�
 | Métrica | Solo pruebas unitarias | Unitarias e integración |
 |---|---|---|
 | Métodos | 90,62 % (570 de 629) | 100 % (629 de 629) |
-| Líneas | 88,70 % | 98,23 % |
-| Ramas | 86,37 % | 90,78 % |
+| Líneas | 89,44 % | 98,97 % |
+| Ramas | 90,69 % | 95,10 % |
 
-El mínimo de 60 % en métodos se exige sobre las pruebas unitarias, que se ejecutan sin Docker.
+El mínimo de 60 % en métodos se exige sobre las pruebas unitarias, que se ejecutan sin Docker: 610 pruebas. Con las de integración son 638.
 
 | Issue | Responsable | Módulo probado |
 |---|---|---|
 | #14 | Christian Naula | Base de pruebas, Socios y Cuentas, regla de cobertura |
 | #15 | Josué Sáenz | Movimientos y contabilidad |
 | #16 | Kevin Mendez | Créditos, reportes y medición |
-| #17 | Edwin Angamarca | Usuarios, seguridad y configuración; además, los casos que faltaban en `ConfiguracionCredito`, `AccesoFinanciero` y el cierre diario, y las pruebas de integración `CreditosReportesIT` y `ArranqueIT` |
+| #17 | Edwin Angamarca | Usuarios, seguridad y configuración; además, los casos que faltaban en `ConfiguracionCredito`, `AccesoFinanciero` y el cierre diario, las pruebas de integración `CreditosReportesIT` y `ArranqueIT`, y los casos que faltaban en `PlanCuentasService`, `PerfilService` y `TipoAportacionService` |
 
 `lombok.config` marca el código generado por Lombok para que JaCoCo no lo cuente.
 
