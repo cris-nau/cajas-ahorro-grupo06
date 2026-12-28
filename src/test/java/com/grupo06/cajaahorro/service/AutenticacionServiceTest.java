@@ -33,6 +33,9 @@ import com.grupo06.cajaahorro.model.EstadoUsuario;
 import com.grupo06.cajaahorro.model.Perfil;
 import com.grupo06.cajaahorro.model.Usuario;
 import com.grupo06.cajaahorro.repository.UsuarioRepository;
+import com.grupo06.cajaahorro.dto.CambioClaveRequest;
+import com.grupo06.cajaahorro.exception.RecursoNoEncontradoException;
+import com.grupo06.cajaahorro.exception.ReglaNegocioException;
 
 /** RNF-SEG-01: bloqueo de 15 minutos tras 5 intentos fallidos consecutivos. */
 @ExtendWith(MockitoExtension.class)
@@ -202,5 +205,62 @@ class AutenticacionServiceTest {
     void unUsuarioBloqueadoNoPuedeRenovar() {
         usuario.setBloqueadoHasta(LocalDateTime.now().plusMinutes(5));
         assertThatThrownBy(() -> servicio.renovar()).extracting("estado").isEqualTo(HttpStatus.LOCKED);
+    }
+
+    @Test
+    void renovarSinUsuarioEnLaBaseResponde401() {
+        when(repo.findById(3)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> servicio.renovar())
+                .isInstanceOf(AutenticacionException.class)
+                .hasMessage("La sesión ya no es válida")
+                .extracting("estado").isEqualTo(HttpStatus.UNAUTHORIZED);
+        verify(tokenService, never()).emitir(any());
+    }
+
+    // ---------- Cambio de la propia clave (RF-001) ----------
+
+    @Test
+    void cambiaLaClaveGuardandoSoloElHashNuevo() {
+        String anterior = usuario.getClaveHash();
+
+        servicio.cambiarClave(new CambioClaveRequest(CLAVE, "Nueva2026x"));
+
+        assertThat(usuario.getClaveHash()).isNotEqualTo(anterior).doesNotContain("Nueva2026x");
+        assertThat(encoder.matches("Nueva2026x", usuario.getClaveHash())).isTrue();
+        assertThat(encoder.matches(CLAVE, usuario.getClaveHash())).isFalse();
+        verify(bitacora).registrar("SEGURIDAD", "CAMBIO_CLAVE", "Usuario", 3, null, null);
+    }
+
+    @Test
+    void noCambiaLaClaveSiLaActualEsIncorrecta() {
+        String anterior = usuario.getClaveHash();
+
+        assertThatThrownBy(() -> servicio.cambiarClave(new CambioClaveRequest("Equivocada1", "Nueva2026x")))
+                .isInstanceOf(ReglaNegocioException.class)
+                .hasMessage("La clave actual no es correcta")
+                .extracting("campo").isEqualTo("claveActual");
+        assertThat(usuario.getClaveHash()).isEqualTo(anterior);
+        verify(bitacora, never()).registrar(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void laClaveNuevaDebeSerDistintaDeLaActual() {
+        String anterior = usuario.getClaveHash();
+
+        assertThatThrownBy(() -> servicio.cambiarClave(new CambioClaveRequest(CLAVE, CLAVE)))
+                .isInstanceOf(ReglaNegocioException.class)
+                .hasMessage("La clave nueva debe ser distinta de la actual")
+                .extracting("campo").isEqualTo("claveNueva");
+        assertThat(usuario.getClaveHash()).isEqualTo(anterior);
+    }
+
+    @Test
+    void cambiarLaClaveSinUsuarioEnLaBaseResponde404() {
+        when(repo.findById(3)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> servicio.cambiarClave(new CambioClaveRequest(CLAVE, "Nueva2026x")))
+                .isInstanceOf(RecursoNoEncontradoException.class)
+                .hasMessage("El usuario de la sesión ya no existe");
     }
 }

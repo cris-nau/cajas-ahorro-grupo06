@@ -28,6 +28,11 @@ import com.grupo06.cajaahorro.model.Modulo;
 import com.grupo06.cajaahorro.model.Perfil;
 import com.grupo06.cajaahorro.repository.PerfilRepository;
 import com.grupo06.cajaahorro.repository.UsuarioRepository;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import com.grupo06.cajaahorro.dto.PerfilResponse;
+import com.grupo06.cajaahorro.exception.RecursoNoEncontradoException;
 
 /** RF-002: matriz de permisos y protección contra quedarse sin administrador. */
 @ExtendWith(MockitoExtension.class)
@@ -110,5 +115,63 @@ class PerfilServiceTest {
         p.setEstado(EstadoRegistro.ACTIVO);
         when(perfiles.findById(id)).thenReturn(Optional.of(p));
         return p;
+    }
+
+    // ---------- Creación y consultas ----------
+
+    @Test
+    void creaUnPerfilActivoConElNombreNormalizado() {
+        when(perfiles.save(any(Perfil.class))).thenAnswer(i -> {
+            Perfil p = i.getArgument(0);
+            p.setIdPerfil(7);
+            return p;
+        });
+
+        PerfilResponse creado = servicio.crear(new PerfilRequest("  Cajero   nocturno ", " Turno de la noche ",
+                Map.of(Modulo.SOCIOS, EnumSet.of(Accion.CONSULTAR), Modulo.MOVIMIENTOS, EnumSet.of(Accion.REGISTRAR))));
+
+        assertThat(creado.idPerfil()).isEqualTo(7);
+        assertThat(creado.nombre()).isEqualTo("CAJERO_NOCTURNO");
+        assertThat(creado.descripcion()).isEqualTo("Turno de la noche");
+        assertThat(creado.estado()).isEqualTo(EstadoRegistro.ACTIVO);
+        assertThat(creado.permisos()).containsOnlyKeys(Modulo.SOCIOS, Modulo.MOVIMIENTOS);
+        verify(perfiles).existsByNombreIgnoreCase("CAJERO_NOCTURNO");
+        verify(bitacora).registrar("CONFIGURACION", "CREAR_PERFIL", "Perfil", 7, null, creado);
+    }
+
+    @Test
+    void noCreaUnPerfilConUnNombreQueYaExiste() {
+        when(perfiles.existsByNombreIgnoreCase("CAJERO")).thenReturn(true);
+
+        assertThatThrownBy(() -> servicio.crear(new PerfilRequest("cajero", null, SIN_ADMINISTRAR)))
+                .isInstanceOf(ReglaNegocioException.class)
+                .hasMessage("Ya existe un perfil con ese nombre")
+                .extracting("campo").isEqualTo("nombre");
+        verify(perfiles, never()).save(any());
+    }
+
+    @Test
+    void noCreaUnPerfilSinNingunaAccion() {
+        assertThatThrownBy(() -> servicio.crear(new PerfilRequest("Vacio", null, Map.of(Modulo.SOCIOS, EnumSet.noneOf(Accion.class)))))
+                .isInstanceOf(ReglaNegocioException.class)
+                .hasMessage("Debe asignar al menos un permiso");
+        verify(perfiles, never()).save(any());
+    }
+
+    @Test
+    void listaYBuscaPerfilesConSuMatriz() {
+        when(perfiles.findById(2)).thenReturn(Optional.of(cajero));
+
+        assertThat(servicio.listar()).extracting(PerfilResponse::nombre).containsExactly("ADMINISTRADOR", "CAJERO");
+        assertThat(servicio.buscarPorId(2).permisos()).containsEntry(Modulo.SOCIOS, EnumSet.of(Accion.CONSULTAR));
+    }
+
+    @Test
+    void buscarUnPerfilInexistenteResponde404() {
+        when(perfiles.findById(99)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> servicio.buscarPorId(99))
+                .isInstanceOf(RecursoNoEncontradoException.class)
+                .hasMessage("No existe un perfil con id 99");
     }
 }
