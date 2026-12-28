@@ -16,6 +16,8 @@ import com.grupo06.cajaahorro.dto.AsientoRequest;
 import com.grupo06.cajaahorro.exception.ManejadorGlobalErrores;
 import com.grupo06.cajaahorro.exception.ReglaNegocioException;
 import com.grupo06.cajaahorro.service.ServicioContable;
+import java.math.BigDecimal;
+import com.grupo06.cajaahorro.dto.CierreDiarioResponse;
 
 class ContabilidadControllerTest {
 
@@ -55,5 +57,31 @@ class ContabilidadControllerTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.campos.fecha").value("Descuadre"))
                 .andExpect(jsonPath("$.trace").doesNotExist());
+    }
+
+    @Test
+    void cierraElDiaYDevuelveLosTotalesCuadrados() throws Exception {
+        when(servicio.cerrarDia(LocalDate.of(2020, 1, 1)))
+                .thenReturn(new CierreDiarioResponse(LocalDate.of(2020, 1, 1), new BigDecimal("150.25"), new BigDecimal("150.25")));
+
+        mvc.perform(post("/api/contabilidad/cierre-diario").contentType(APPLICATION_JSON)
+                .content("{\"fecha\":\"2020-01-01\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fecha").value("2020-01-01"))
+                .andExpect(jsonPath("$.debe").value(150.25))
+                .andExpect(jsonPath("$.haber").value(150.25));
+        verify(servicio).cerrarDia(LocalDate.of(2020, 1, 1));
+    }
+
+    @Test
+    void elCierreExigeUnaFechaQueNoSeaFutura() throws Exception {
+        mvc.perform(post("/api/contabilidad/cierre-diario").contentType(APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.fecha").value("Indique la fecha de cierre"));
+        mvc.perform(post("/api/contabilidad/cierre-diario").contentType(APPLICATION_JSON)
+                .content("{\"fecha\":\"" + LocalDate.now().plusDays(1) + "\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos.fecha").value("No se puede cerrar una fecha futura"));
+        verifyNoInteractions(servicio);
     }
 }
