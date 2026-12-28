@@ -156,10 +156,16 @@ docker compose up -d
 
 Las pruebas usan JUnit 5, Mockito, AssertJ y MockMvc. La cobertura se mide con JaCoCo.
 
-En Windows (PowerShell), sin necesidad de Docker:
+Las pruebas unitarias (`*Test`) no necesitan Docker ni base de datos. En Windows (PowerShell):
 
 ```powershell
 .\mvnw.cmd clean verify "-Dtest=*Test,!CajaahorroApplicationTests"
+```
+
+En Linux o macOS:
+
+```bash
+./mvnw clean verify -Dtest='*Test,!CajaahorroApplicationTests'
 ```
 
 El informe queda en `target/site/jacoco/index.html`. Para exigir el mínimo de 60 % en métodos se agrega el perfil `cobertura`, que hace fallar la compilación si no se cumple:
@@ -167,6 +173,37 @@ El informe queda en `target/site/jacoco/index.html`. Para exigir el mínimo de 6
 ```powershell
 .\mvnw.cmd clean verify -Pcobertura "-Dtest=*Test,!CajaahorroApplicationTests"
 ```
+
+Las pruebas de integración (`*IT`) usan PostgreSQL real con Testcontainers, así que necesitan Docker en ejecución:
+
+```bash
+./mvnw test -Dtest='*IT'
+```
+
+**Qué queda fuera de la cobertura unitaria.** Las consultas SQL de los repositorios (`CreditoRepository`, `AsientoRepository`, `ReporteRepository`, etc.), la carga inicial de `DatosIniciales` y el arranque por `main` solo se ejecutan contra la base de datos. En las pruebas unitarias se simulan con Mockito, y las comprueban las pruebas de integración:
+
+| Prueba de integración | Qué comprueba contra PostgreSQL 16 |
+|---|---|
+| `MovimientoIT`, `ContabilidadIT`, `LibroDiarioIT`, `ConsultaSaldoIT` | Movimientos, asientos, Libro Diario y consulta del socio |
+| `CreditosReportesIT` | Flujo completo de crédito y los tres reportes con el rol limitado de producción (`rol_financiero.sql` y `rol_creditos.sql`), incluido que ese rol no pueda borrar créditos |
+| `ArranqueIT` | Arranque por `CajaahorroApplication.main` sobre una base vacía: carga inicial completa, clave del administrador cifrada y sin duplicados en un segundo arranque |
+
+**Resultado de la T02.04** (con las ramas de pruebas de los cuatro integrantes fusionadas):
+
+| Métrica | Solo pruebas unitarias | Unitarias e integración |
+|---|---|---|
+| Métodos | 90,62 % (570 de 629) | 100 % (629 de 629) |
+| Líneas | 88,70 % | 98,23 % |
+| Ramas | 86,37 % | 90,78 % |
+
+El mínimo de 60 % en métodos se exige sobre las pruebas unitarias, que se ejecutan sin Docker.
+
+| Issue | Responsable | Módulo probado |
+|---|---|---|
+| #14 | Christian Naula | Base de pruebas, Socios y Cuentas, regla de cobertura |
+| #15 | Josué Sáenz | Movimientos y contabilidad |
+| #16 | Kevin Mendez | Créditos, reportes y medición |
+| #17 | Edwin Angamarca | Usuarios, seguridad y configuración; además, los casos que faltaban en `ConfiguracionCredito`, `AccesoFinanciero` y el cierre diario, y las pruebas de integración `CreditosReportesIT` y `ArranqueIT` |
 
 `lombok.config` marca el código generado por Lombok para que JaCoCo no lo cuente.
 
