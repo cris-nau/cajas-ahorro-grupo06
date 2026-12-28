@@ -76,13 +76,6 @@ public final class PerfilesBase {
         return TODOS.stream().filter(d -> d.nombre().equals(nombre)).findFirst().orElseThrow();
     }
 
-    /** Permisos planos MODULO:ACCION de un perfil base. */
-    public static List<String> permisos(String nombre) {
-        return buscar(nombre).permisos().entrySet().stream()
-                .flatMap(e -> e.getValue().stream().map(a -> e.getKey().permiso(a)))
-                .sorted().toList();
-    }
-
     @SuppressWarnings("unchecked")
     private static Map<Modulo, Set<Accion>> matriz(Object... paresModuloAcciones) {
         Map<Modulo, Set<Accion>> m = new EnumMap<>(Modulo.class);
