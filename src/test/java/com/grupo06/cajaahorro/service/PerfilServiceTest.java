@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -173,5 +174,93 @@ class PerfilServiceTest {
         assertThatThrownBy(() -> servicio.buscarPorId(99))
                 .isInstanceOf(RecursoNoEncontradoException.class)
                 .hasMessage("No existe un perfil con id 99");
+    }
+
+    // ---------- Edición y cambio de estado ----------
+
+    @Test
+    void noRenombraUnPerfilAUnNombreQueYaExiste() {
+        when(perfiles.existsByNombreIgnoreCase("ADMINISTRADOR")).thenReturn(true);
+
+        assertThatThrownBy(() -> servicio.actualizar(2, new PerfilRequest("administrador", null, SIN_ADMINISTRAR)))
+                .isInstanceOf(ReglaNegocioException.class)
+                .hasMessage("Ya existe un perfil con ese nombre")
+                .extracting("campo").isEqualTo("nombre");
+        assertThat(cajero.getNombre()).isEqualTo("CAJERO");
+        verify(bitacora, never()).registrar(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void conservarElPermisoDeAdministrarNoExigeOtroAdministrador() {
+        PerfilResponse r = servicio.actualizar(1, new PerfilRequest("Administrador", "Todo", CON_ADMINISTRAR));
+
+        assertThat(r.descripcion()).isEqualTo("Todo");
+        assertThat(admin.listaPermisos()).contains("USUARIOS:EDITAR");
+        verify(perfiles, never()).findAll();
+    }
+
+    @Test
+    void quitarElModuloDeUsuariosTambienCuentaComoPerderElPermiso() {
+        assertThatThrownBy(() -> servicio.actualizar(1, new PerfilRequest("Administrador", null,
+                Map.of(Modulo.SOCIOS, EnumSet.of(Accion.CONSULTAR)))))
+                .isInstanceOf(ReglaNegocioException.class)
+                .hasMessage("Es el único perfil con usuarios activos que puede administrar usuarios (USUARIOS:EDITAR): "
+                        + "si se lo quita, nadie podría recuperar el acceso")
+                .extracting("campo").isEqualTo("permisos");
+        assertThat(admin.listaPermisos()).contains("USUARIOS:EDITAR");
+    }
+
+    @Test
+    void unPerfilInactivoNoCuentaComoOtroAdministrador() {
+        cajero.asignarMatriz(CON_ADMINISTRAR);
+        cajero.setEstado(EstadoRegistro.INACTIVO);
+
+        assertThatThrownBy(() -> servicio.actualizar(1, new PerfilRequest("Administrador", null, SIN_ADMINISTRAR)))
+                .isInstanceOf(ReglaNegocioException.class)
+                .extracting("campo").isEqualTo("permisos");
+    }
+
+    @Test
+    void losModulosSinAccionesNoSeGuardan() {
+        Map<Modulo, Set<Accion>> permisos = new HashMap<>();
+        permisos.put(Modulo.SOCIOS, EnumSet.of(Accion.CONSULTAR));
+        permisos.put(Modulo.REPORTES, null);
+
+        servicio.actualizar(2, new PerfilRequest("Cajero", null, permisos));
+
+        assertThat(cajero.listaPermisos()).containsExactly("SOCIOS:CONSULTAR");
+    }
+
+    @Test
+    void unaMatrizSoloConModulosVaciosSeRechaza() {
+        Map<Modulo, Set<Accion>> permisos = new HashMap<>();
+        permisos.put(Modulo.SOCIOS, null);
+        permisos.put(Modulo.REPORTES, EnumSet.noneOf(Accion.class));
+
+        assertThatThrownBy(() -> servicio.actualizar(2, new PerfilRequest("Cajero", null, permisos)))
+                .isInstanceOf(ReglaNegocioException.class)
+                .hasMessage("Debe asignar al menos un permiso");
+        assertThat(cajero.listaPermisos()).containsExactly("SOCIOS:CONSULTAR");
+    }
+
+    @Test
+    void inactivaUnPerfilSinUsuariosActivosYLoRegistra() {
+        when(usuarios.existsByPerfilIdPerfilAndEstado(2, EstadoUsuario.ACTIVO)).thenReturn(false);
+
+        PerfilResponse r = servicio.cambiarEstado(2, new CambioEstadoPerfilRequest(EstadoRegistro.INACTIVO));
+
+        assertThat(r.estado()).isEqualTo(EstadoRegistro.INACTIVO);
+        assertThat(cajero.getEstado()).isEqualTo(EstadoRegistro.INACTIVO);
+        verify(bitacora).registrar("CONFIGURACION", "ESTADO_PERFIL", "Perfil", 2, "ACTIVO", "INACTIVO");
+    }
+
+    @Test
+    void activarUnPerfilNoRevisaSusUsuarios() {
+        cajero.setEstado(EstadoRegistro.INACTIVO);
+
+        assertThat(servicio.cambiarEstado(2, new CambioEstadoPerfilRequest(EstadoRegistro.ACTIVO)).estado())
+                .isEqualTo(EstadoRegistro.ACTIVO);
+        verify(usuarios, never()).existsByPerfilIdPerfilAndEstado(2, EstadoUsuario.ACTIVO);
+        verify(bitacora).registrar("CONFIGURACION", "ESTADO_PERFIL", "Perfil", 2, "INACTIVO", "ACTIVO");
     }
 }

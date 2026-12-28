@@ -3,6 +3,7 @@ package com.grupo06.cajaahorro.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -263,5 +264,192 @@ class PlanCuentasServiceTest {
         assertThatThrownBy(() -> servicio.buscarPorId(99))
                 .isInstanceOf(RecursoNoEncontradoException.class)
                 .hasMessage("No existe una cuenta contable con id 99");
+    }
+
+    // ---------- Edición: estructura, recodificación y jerarquía ----------
+
+    private PlanCuentasRequest req(String codigo, String nombre, Naturaleza naturaleza, Integer padre, Integer contrapartida) {
+        return new PlanCuentasRequest(codigo, nombre, naturaleza, padre, contrapartida);
+    }
+
+    @Test
+    void editarUnGrupoSinCambiarSuEstructuraSoloCambiaElNombre() {
+        PlanCuentasResponse r = servicio.actualizar(1, req("1", "  Activos  ", Naturaleza.ACTIVO, null, null));
+
+        assertThat(r.nombre()).isEqualTo("Activos");
+        assertThat(r.codigo()).isEqualTo("1");
+        assertThat(r.nivel()).isEqualTo(1);
+        verify(repo, never()).tieneAsientos(1);
+        verify(bitacora).registrar(eq("CONFIGURACION"), eq("EDITAR_CUENTA_CONTABLE"), eq("PlanCuentas"), eq(1),
+                any(), eq(r));
+    }
+
+    @Test
+    void cambiarLaNaturalezaDeUnGrupoConAsientosSeRechaza() {
+        when(repo.tieneAsientos(1)).thenReturn(true);
+
+        assertThatThrownBy(() -> servicio.actualizar(1, req("1", "Activo", Naturaleza.PASIVO, null, null)))
+                .isInstanceOf(ReglaNegocioException.class)
+                .hasMessage("La cuenta tiene asientos contables: no se puede recodificar, mover ni cambiar de "
+                        + "naturaleza. Solo puede editar su nombre o su contrapartida")
+                .extracting("campo").isEqualTo("codigo");
+        assertThat(activo.getNaturaleza()).isEqualTo(Naturaleza.ACTIVO);
+        verify(bitacora, never()).registrar(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void recodificaUnaCuentaSinAsientosNiSubcuentas() {
+        PlanCuentasResponse r = servicio.actualizar(3, req("1109", "Caja general", null, 2, null));
+
+        assertThat(r.codigo()).isEqualTo("1109");
+        assertThat(r.nombre()).isEqualTo("Caja general");
+        assertThat(r.nivel()).isEqualTo(3);
+        assertThat(caja.getCodigo()).isEqualTo("1109");
+        verify(repo).existsByCodigo("1109");
+    }
+
+    @Test
+    void noRecodificaAUnCodigoQueYaExiste() {
+        when(repo.existsByCodigo("1102")).thenReturn(true);
+
+        assertThatThrownBy(() -> servicio.actualizar(3, req("1102", "Caja", null, 2, null)))
+                .isInstanceOf(ReglaNegocioException.class)
+                .hasMessage("Ya existe una cuenta con el código 1102")
+                .extracting("campo").isEqualTo("codigo");
+        assertThat(caja.getCodigo()).isEqualTo("1101");
+    }
+
+    @Test
+    void mueveUnaCuentaSinAsientosAOtroPadreConElMismoCodigo() {
+        PlanCuentasResponse r = servicio.actualizar(3, req("1101", "Caja", null, 1, null));
+
+        assertThat(r.codigoPadre()).isEqualTo("1");
+        assertThat(r.nivel()).isEqualTo(2);
+        assertThat(caja.getPadre()).isSameAs(activo);
+    }
+
+    @Test
+    void unaCuentaNoPuedeSerSuPropioPadre() {
+        assertThatThrownBy(() -> servicio.actualizar(3, req("1101", "Caja", null, 3, null)))
+                .isInstanceOf(ReglaNegocioException.class)
+                .hasMessage("Una cuenta no puede ser su propio padre")
+                .extracting("campo").isEqualTo("idCuentaPadre");
+        assertThat(caja.getPadre()).isSameAs(fondos);
+    }
+
+    @Test
+    void unaCuentaDeGrupoNecesitaNaturaleza() {
+        assertThatThrownBy(() -> servicio.crear(req("4", "Gastos", null, null, null)))
+                .isInstanceOf(ReglaNegocioException.class)
+                .hasMessage("La naturaleza es obligatoria en una cuenta de grupo")
+                .extracting("campo").isEqualTo("naturaleza");
+        verify(repo, never()).save(any());
+    }
+
+    @Test
+    void elCodigoDeLaSubcuentaDebeSerMasLargoQueElDelPadre() {
+        assertThatThrownBy(() -> servicio.crear(req("11", "Fondos bis", null, 2, null)))
+                .isInstanceOf(ReglaNegocioException.class)
+                .hasMessage("El código de una subcuenta debe empezar con el código de su padre (11) y ser más largo")
+                .extracting("campo").isEqualTo("codigo");
+        verify(repo, never()).save(any());
+    }
+
+    @Test
+    void laSubcuentaPuedeIndicarLaMismaNaturalezaQueSuPadre() {
+        PlanCuentasResponse r = servicio.crear(req("1102", "Bancos", Naturaleza.ACTIVO, 2, null));
+
+        assertThat(r.naturaleza()).isEqualTo(Naturaleza.ACTIVO);
+        assertThat(r.nivel()).isEqualTo(3);
+    }
+
+    // ---------- Contrapartida ----------
+
+    @Test
+    void asignaUnaContrapartidaActivaDeUltimoNivel() {
+        PlanCuentasResponse r = servicio.crear(req("1102", "Bancos", null, 2, 3));
+
+        assertThat(r.idContrapartida()).isEqualTo(3);
+        assertThat(r.codigoContrapartida()).isEqualTo("1101");
+    }
+
+    @Test
+    void laContrapartidaNoPuedeEstarInactiva() {
+        caja.setEstado(EstadoRegistro.INACTIVO);
+
+        assertThatThrownBy(() -> servicio.crear(req("1102", "Bancos", null, 2, 3)))
+                .isInstanceOf(ReglaNegocioException.class)
+                .hasMessage("La cuenta de contrapartida está inactiva")
+                .extracting("campo").isEqualTo("idContrapartida");
+        verify(repo, never()).save(any());
+    }
+
+    // ---------- Cambio de estado ----------
+
+    @Test
+    void noSeInactivaUnaCuentaQueEsContrapartidaDeOtrasActivas() {
+        when(repo.existsByContrapartidaIdCuentaContableAndEstado(3, EstadoRegistro.ACTIVO)).thenReturn(true);
+
+        assertThatThrownBy(() -> servicio.cambiarEstado(3, new CambioEstadoRegistroRequest(EstadoRegistro.INACTIVO)))
+                .isInstanceOf(ReglaNegocioException.class)
+                .hasMessage("La cuenta es contrapartida de otras cuentas activas: cambie esa contrapartida primero")
+                .extracting("campo").isEqualTo("estado");
+        assertThat(caja.getEstado()).isEqualTo(EstadoRegistro.ACTIVO);
+        verify(bitacora, never()).registrar(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void noSeInactivaUnaCuentaDeUnTipoDeAportacionActivo() {
+        when(tipos.existsByCuentaContableIdCuentaContableAndEstado(3, EstadoRegistro.ACTIVO)).thenReturn(true);
+
+        assertThatThrownBy(() -> servicio.cambiarEstado(3, new CambioEstadoRegistroRequest(EstadoRegistro.INACTIVO)))
+                .isInstanceOf(ReglaNegocioException.class)
+                .hasMessage("La cuenta está asignada a un tipo de aportación activo");
+        assertThat(caja.getEstado()).isEqualTo(EstadoRegistro.ACTIVO);
+    }
+
+    @Test
+    void noSeActivaUnaCuentaConElPadreInactivo() {
+        fondos.setEstado(EstadoRegistro.INACTIVO);
+        caja.setEstado(EstadoRegistro.INACTIVO);
+
+        assertThatThrownBy(() -> servicio.cambiarEstado(3, new CambioEstadoRegistroRequest(EstadoRegistro.ACTIVO)))
+                .isInstanceOf(ReglaNegocioException.class)
+                .hasMessage("Primero active la cuenta padre 11")
+                .extracting("campo").isEqualTo("estado");
+        assertThat(caja.getEstado()).isEqualTo(EstadoRegistro.INACTIVO);
+    }
+
+    @Test
+    void activaUnaCuentaConElPadreActivoYLoRegistra() {
+        caja.setEstado(EstadoRegistro.INACTIVO);
+
+        assertThat(servicio.cambiarEstado(3, new CambioEstadoRegistroRequest(EstadoRegistro.ACTIVO)).estado())
+                .isEqualTo(EstadoRegistro.ACTIVO);
+        verify(bitacora).registrar("CONFIGURACION", "ESTADO_CUENTA_CONTABLE", "PlanCuentas", 3, "INACTIVO", "ACTIVO");
+    }
+
+    @Test
+    void activaUnaCuentaDeGrupoQueNoTienePadre() {
+        activo.setEstado(EstadoRegistro.INACTIVO);
+
+        assertThat(servicio.cambiarEstado(1, new CambioEstadoRegistroRequest(EstadoRegistro.ACTIVO)).estado())
+                .isEqualTo(EstadoRegistro.ACTIVO);
+    }
+
+    // ---------- Eliminación ----------
+
+    @Test
+    void noSeEliminaUnaCuentaConSubcuentasNiUnaContrapartida() {
+        when(repo.existsByPadreIdCuentaContable(2)).thenReturn(true);
+        when(repo.existsByContrapartidaIdCuentaContable(3)).thenReturn(true);
+
+        assertThatThrownBy(() -> servicio.eliminar(2))
+                .isInstanceOf(ReglaNegocioException.class)
+                .hasMessage("No se puede eliminar la cuenta porque tiene subcuentas. Puede inactivarla");
+        assertThatThrownBy(() -> servicio.eliminar(3))
+                .isInstanceOf(ReglaNegocioException.class)
+                .hasMessage("No se puede eliminar la cuenta porque es contrapartida de otras cuentas. Puede inactivarla");
+        verify(repo, never()).delete(any());
     }
 }

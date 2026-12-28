@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.groups.Tuple.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
@@ -235,5 +236,89 @@ class TipoAportacionServiceTest {
         assertThatThrownBy(() -> servicio.buscarPorId(99))
                 .isInstanceOf(RecursoNoEncontradoException.class)
                 .hasMessage("No existe un tipo de aportación con id 99");
+    }
+
+    // ---------- Edición, periodicidad y estado ----------
+
+    @Test
+    void noRenombraUnTipoAUnNombreQueYaExiste() {
+        TipoAportacion tipo = existente();
+        when(repo.existsByNombreIgnoreCase("Extraordinaria")).thenReturn(true);
+
+        assertThatThrownBy(() -> servicio.actualizar(5, req("Extraordinaria", CategoriaAportacion.ORDINARIA,
+                Periodicidad.MENSUAL, "10", true, 20)))
+                .isInstanceOf(ReglaNegocioException.class)
+                .hasMessage("Ya existe un tipo de aportación con ese nombre")
+                .extracting("campo").isEqualTo("nombre");
+        assertThat(tipo.getNombre()).isEqualTo("Mensual");
+    }
+
+    @Test
+    void renombraUnTipoAUnNombreLibre() {
+        TipoAportacion tipo = existente();
+
+        TipoAportacionResponse r = servicio.actualizar(5, req("  Aportación mensual  ", CategoriaAportacion.ORDINARIA,
+                Periodicidad.MENSUAL, "10", true, 20));
+
+        assertThat(r.nombre()).isEqualTo("Aportación mensual");
+        assertThat(tipo.getNombre()).isEqualTo("Aportación mensual");
+        verify(repo).existsByNombreIgnoreCase("Aportación mensual");
+    }
+
+    @Test
+    void cambiarSoloMayusculasDelNombrePropioNoEsDuplicado() {
+        existente();
+
+        assertThat(servicio.actualizar(5, req("MENSUAL", CategoriaAportacion.ORDINARIA, Periodicidad.MENSUAL,
+                "10", true, 20)).nombre()).isEqualTo("MENSUAL");
+        verify(repo, never()).existsByNombreIgnoreCase(any());
+    }
+
+    @Test
+    void cambiaLaCuentaDeUnTipoSinAportacionesYLoRegistra() {
+        TipoAportacion tipo = existente();
+        cuenta(50, "3103", Naturaleza.PATRIMONIO, aportaciones.getContrapartida());
+
+        TipoAportacionResponse r = servicio.actualizar(5, req("Mensual", CategoriaAportacion.ORDINARIA,
+                Periodicidad.MENSUAL, "10", true, 50));
+
+        assertThat(r.idCuentaContable()).isEqualTo(50);
+        assertThat(r.codigoCuentaContable()).isEqualTo("3103");
+        assertThat(tipo.getCuentaContable().getCodigo()).isEqualTo("3103");
+        verify(bitacora).registrar(eq("CONFIGURACION"), eq("EDITAR_TIPO_APORTACION"), eq("TipoAportacion"), eq(5),
+                any(), eq(r));
+    }
+
+    @Test
+    void lasPeriodicidadesValidasDeCadaCategoriaSeAceptan() {
+        assertThat(servicio.crear(req("Cuota de ingreso", CategoriaAportacion.INGRESO, Periodicidad.UNICA,
+                "20", true, 20)).periodicidad()).isEqualTo(Periodicidad.UNICA);
+        assertThat(servicio.crear(req("Extra única", CategoriaAportacion.EXTRAORDINARIA, Periodicidad.UNICA,
+                "15", false, 20)).categoria()).isEqualTo(CategoriaAportacion.EXTRAORDINARIA);
+        assertThat(servicio.crear(req("Extra eventual", CategoriaAportacion.EXTRAORDINARIA, Periodicidad.EVENTUAL,
+                "15", false, 20)).periodicidad()).isEqualTo(Periodicidad.EVENTUAL);
+    }
+
+    @Test
+    void activaUnTipoConSuCuentaActivaYLoRegistra() {
+        TipoAportacion tipo = existente();
+        tipo.setEstado(EstadoRegistro.INACTIVO);
+
+        assertThat(servicio.cambiarEstado(5, new CambioEstadoRegistroRequest(EstadoRegistro.ACTIVO)).estado())
+                .isEqualTo(EstadoRegistro.ACTIVO);
+        verify(bitacora).registrar("CONFIGURACION", "ESTADO_TIPO_APORTACION", "TipoAportacion", 5, "INACTIVO", "ACTIVO");
+    }
+
+    @Test
+    void elMensajeDeActivarConCuentaInactivaIndicaQueHacer() {
+        TipoAportacion tipo = existente();
+        tipo.setEstado(EstadoRegistro.INACTIVO);
+        aportaciones.setEstado(EstadoRegistro.INACTIVO);
+
+        assertThatThrownBy(() -> servicio.cambiarEstado(5, new CambioEstadoRegistroRequest(EstadoRegistro.ACTIVO)))
+                .hasMessage("La cuenta contable del tipo está inactiva: actívela o asigne otra")
+                .extracting("campo").isEqualTo("estado");
+        assertThat(tipo.getEstado()).isEqualTo(EstadoRegistro.INACTIVO);
+        verify(bitacora, never()).registrar(any(), any(), any(), any(), any(), any());
     }
 }
