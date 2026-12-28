@@ -2,6 +2,7 @@ package com.grupo06.cajaahorro.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.groups.Tuple.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
@@ -28,6 +29,10 @@ import com.grupo06.cajaahorro.model.PlanCuentas;
 import com.grupo06.cajaahorro.model.TipoAportacion;
 import com.grupo06.cajaahorro.repository.PlanCuentasRepository;
 import com.grupo06.cajaahorro.repository.TipoAportacionRepository;
+import java.util.List;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import com.grupo06.cajaahorro.exception.RecursoNoEncontradoException;
 
 /** RF-007: catálogo de tipos de aportación y sus cuentas contables. */
 @ExtendWith(MockitoExtension.class)
@@ -184,5 +189,51 @@ class TipoAportacionServiceTest {
         c.setEstado(EstadoRegistro.ACTIVO);
         when(planCuentasService.obtener(id)).thenReturn(c);
         return c;
+    }
+
+    // ---------- Consultas ----------
+
+    private TipoAportacion tipo(int id, String nombre, EstadoRegistro estado) {
+        TipoAportacion t = new TipoAportacion();
+        t.setIdTipoAportacion(id);
+        t.setNombre(nombre);
+        t.setCategoria(CategoriaAportacion.ORDINARIA);
+        t.setPeriodicidad(Periodicidad.MENSUAL);
+        t.setMontoMinimo(new BigDecimal("10.00"));
+        t.setCuentaContable(aportaciones);
+        t.setEstado(estado);
+        return t;
+    }
+
+    @Test
+    void enVentanillaSoloSeOfrecenLosTiposActivos() {
+        when(repo.findByEstadoOrderByNombreAsc(EstadoRegistro.ACTIVO)).thenReturn(List.of(tipo(1, "Mensual", EstadoRegistro.ACTIVO)));
+
+        assertThat(servicio.listar(true)).extracting(TipoAportacionResponse::nombre).containsExactly("Mensual");
+        verify(repo, never()).findAllByOrderByNombreAsc();
+    }
+
+    @Test
+    void laListaCompletaIncluyeLosInactivos() {
+        when(repo.findAllByOrderByNombreAsc()).thenReturn(
+                List.of(tipo(2, "Extraordinaria", EstadoRegistro.INACTIVO), tipo(1, "Mensual", EstadoRegistro.ACTIVO)));
+
+        assertThat(servicio.listar(false)).extracting(TipoAportacionResponse::nombre, TipoAportacionResponse::estado)
+                .containsExactly(tuple("Extraordinaria", EstadoRegistro.INACTIVO),
+                        tuple("Mensual", EstadoRegistro.ACTIVO));
+        verify(repo, never()).findByEstadoOrderByNombreAsc(any());
+    }
+
+    @Test
+    void buscaUnTipoConSuCuentaYResponde404SiNoExiste() {
+        when(repo.findById(1)).thenReturn(Optional.of(tipo(1, "Mensual", EstadoRegistro.ACTIVO)));
+        when(repo.findById(99)).thenReturn(Optional.empty());
+
+        TipoAportacionResponse r = servicio.buscarPorId(1);
+        assertThat(r.codigoCuentaContable()).isEqualTo("3101");
+        assertThat(r.idCuentaContable()).isEqualTo(20);
+        assertThatThrownBy(() -> servicio.buscarPorId(99))
+                .isInstanceOf(RecursoNoEncontradoException.class)
+                .hasMessage("No existe un tipo de aportación con id 99");
     }
 }

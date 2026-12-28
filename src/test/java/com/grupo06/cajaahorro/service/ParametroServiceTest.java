@@ -30,6 +30,7 @@ import com.grupo06.cajaahorro.exception.ReglaNegocioException;
 import com.grupo06.cajaahorro.model.CodigoParametro;
 import com.grupo06.cajaahorro.model.Parametro;
 import com.grupo06.cajaahorro.repository.ParametroRepository;
+import com.grupo06.cajaahorro.exception.RecursoNoEncontradoException;
 
 /**
  * RF-004 y AD-05: cada cambio es una versión nueva con fecha de vigencia. El repositorio se simula
@@ -181,5 +182,35 @@ class ParametroServiceTest {
         p.setIdUsuario(1);
         tabla.add(p);
         return p;
+    }
+
+    // ---------- Consulta de un parámetro ----------
+
+    @Test
+    void vigenteDevuelveElValorQueRigeEnLaFecha() {
+        existente(CodigoParametro.TASA_ACTIVA, "12.0000", HOY.minusMonths(2));
+        existente(CodigoParametro.TASA_ACTIVA, "13.5000", HOY.minusDays(1));
+
+        assertThat(servicio.vigente(CodigoParametro.TASA_ACTIVA, null).valor()).isEqualByComparingTo("13.5");
+        assertThat(servicio.vigente(CodigoParametro.TASA_ACTIVA, HOY.minusMonths(1)).valor()).isEqualByComparingTo("12");
+    }
+
+    @Test
+    void vigenteSinValorConfiguradoResponde404() {
+        existente(CodigoParametro.TASA_ACTIVA, "12.0000", HOY.plusDays(10));
+
+        assertThatThrownBy(() -> servicio.vigente(CodigoParametro.TASA_ACTIVA, HOY))
+                .isInstanceOf(RecursoNoEncontradoException.class)
+                .hasMessage("El parámetro TASA_ACTIVA no tiene un valor vigente al " + HOY);
+    }
+
+    @Test
+    void elHistorialConservaElOrdenDeLaMasRecienteALaMasAntigua() {
+        Parametro nuevo = existente(CodigoParametro.TASA_ACTIVA, "13.5000", HOY);
+        Parametro viejo = existente(CodigoParametro.TASA_ACTIVA, "12.0000", HOY.minusMonths(2));
+        when(repo.findByCodigoOrderByFechaVigenciaDesc("TASA_ACTIVA")).thenReturn(List.of(nuevo, viejo));
+
+        assertThat(servicio.historial(CodigoParametro.TASA_ACTIVA)).extracting(ParametroResponse::fechaVigencia)
+                .containsExactly(HOY, HOY.minusMonths(2));
     }
 }

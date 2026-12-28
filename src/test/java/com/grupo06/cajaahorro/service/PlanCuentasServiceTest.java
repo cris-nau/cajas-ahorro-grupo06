@@ -27,6 +27,7 @@ import com.grupo06.cajaahorro.model.Naturaleza;
 import com.grupo06.cajaahorro.model.PlanCuentas;
 import com.grupo06.cajaahorro.repository.PlanCuentasRepository;
 import com.grupo06.cajaahorro.repository.TipoAportacionRepository;
+import com.grupo06.cajaahorro.exception.RecursoNoEncontradoException;
 
 /** RF-003: jerarquía CUC-SEPS; no se borran ni recodifican cuentas con asientos. */
 @ExtendWith(MockitoExtension.class)
@@ -233,5 +234,34 @@ class PlanCuentasServiceTest {
         c.setEstado(EstadoRegistro.ACTIVO);
         when(repo.findById(id)).thenReturn(Optional.of(c));
         return c;
+    }
+
+    // ---------- Consultas ----------
+
+    @Test
+    void filtraPorNaturalezaYEstado() {
+        PlanCuentas pasivo = cuenta(4, "2", null, Naturaleza.PASIVO);
+        PlanCuentas bancos = cuenta(5, "1102", fondos, Naturaleza.ACTIVO);
+        bancos.setEstado(EstadoRegistro.INACTIVO);
+        when(repo.findAllByOrderByCodigoAsc()).thenReturn(List.of(activo, fondos, caja, bancos, pasivo));
+
+        assertThat(servicio.listar(null, false)).extracting(PlanCuentasResponse::codigo)
+                .containsExactly("1", "11", "1101", "1102", "2");
+        assertThat(servicio.listar(Naturaleza.ACTIVO, false)).extracting(PlanCuentasResponse::codigo)
+                .containsExactly("1", "11", "1101", "1102");
+        assertThat(servicio.listar(Naturaleza.ACTIVO, true)).extracting(PlanCuentasResponse::codigo)
+                .containsExactly("1", "11", "1101");
+        assertThat(servicio.listar(null, true)).extracting(PlanCuentasResponse::codigo)
+                .containsExactly("1", "11", "1101", "2");
+    }
+
+    @Test
+    void buscaUnaCuentaYResponde404SiNoExiste() {
+        when(repo.findById(99)).thenReturn(Optional.empty());
+
+        assertThat(servicio.buscarPorId(3).codigo()).isEqualTo("1101");
+        assertThatThrownBy(() -> servicio.buscarPorId(99))
+                .isInstanceOf(RecursoNoEncontradoException.class)
+                .hasMessage("No existe una cuenta contable con id 99");
     }
 }
